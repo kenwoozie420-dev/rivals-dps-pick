@@ -1,93 +1,99 @@
-# Rivals DPS Pick
+<p align="center"><img src="assets/logo.png" width="96" alt="Rivals DPS Pick logo"></p>
 
-A small Windows app for Marvel Rivals. Enter the draft in order (**1. Bans**, 3 per team, **2. Your team**,
-**3. Enemy team**) by clicking hero portraits, and it suggests the best DPS (or tank / support)
-picks for that match.
+<h1 align="center">Rivals DPS Pick</h1>
 
-## Hero portraits
+<p align="center">A small Windows overlay for Marvel Rivals that tells you the best hero to pick
+(DPS first, also Tank and Support) against the enemy team, using the live meta.</p>
 
-The in-game hero icons ship inside the app (sourced from the Marvel Rivals fandom wiki). To use your
-own image, drop `<slug>.png` (for example `spider-man.png`) in `%APPDATA%\\RivalsDPSPick\\portraits`;
-it always wins. Heroes released after this build are downloaded from the wiki on first run, and show
-as a colored tile with initials until then.
+<p align="center"><a href="https://github.com/kenwoozie420-dev/rivals-dps-pick/releases/download/latest/RivalsDPSPick.exe"><b>⬇ Download RivalsDPSPick.exe</b></a></p>
 
-## Fast drafting
+---
 
-- **Most banned** (during step 1): the 8 most-banned heroes in the current meta, one click to ban.
-- **Swaps**: click a hero's slot on the right (it gets a yellow frame), then click the new hero.
-  Right-click a slot to remove it. If a team is already full, a new hero replaces the last one of
-  the same role.
-- **Odd comps**: the enemy comp shows its shape (for example *Triple tank (3-1-2)*), and picks get
-  a boost against it: anti-tank heroes vs triple tank, burst/backline divers vs triple support,
-  burst vs triple DPS. With 4+ teammates entered, a yellow bar suggests the role your team is missing.
+## Quick start
 
-## Keyboard (fastest for mid-match swaps)
+1. Download `RivalsDPSPick.exe` and run it. Windows SmartScreen may warn that the publisher is
+   unknown (the exe isn't code-signed): click **More info → Run anyway**.
+2. Set Marvel Rivals to **Borderless** or **Windowed** display mode, so the app can sit on top.
+3. During the draft, fill in the three rows in order: **1. Bans** (3 + 3), **2. Your team**,
+   **3. Enemy team**. Click portraits or just type a hero name and press **Enter**.
+4. Read the **Best picks** on the right. Press **F12** to hide the window and go back to the game.
 
-- **1–6**: select an enemy slot, then type 2–3 letters of the new hero and press **Enter**
-- **Ctrl+1–5**: same for your team
-- Typing a hero + **Enter** with no slot selected adds it to the current step
-- **Esc** clears the search, then hides the window (back to the game)
-- Short names work: `sl` Star-Lord, `ws` Winter Soldier, `cnd` Cloak & Dagger, `hulk`, `doc`
-- **Compact** hides the portrait grid so only the slots, typing box and picks remain
+## Everyday use
 
-## Overlay (F12)
+| Action | How |
+|---|---|
+| Show / hide the app in game | **F12** |
+| Add a hero to the active row | Click its portrait, or type 2–3 letters + **Enter** |
+| Switch the active row | Click the row, or click an empty slot in it |
+| Enemy swapped a hero | **1–6** (enemy slot) → type the new hero → **Enter** |
+| Teammate swapped | **Ctrl+1–5** → type → **Enter** |
+| Swap with the mouse | Click the slot (yellow frame), then click the new hero |
+| Remove a hero | Right-click its slot |
+| Ban in one click | Use the **Most banned** row shown during the ban step |
+| Mark heroes you play | Right-click a portrait (★). Starred heroes get a boost |
+| Back to the game | **Esc** (clears the search first) |
+| New match | **New match** button or **Ctrl+R** |
 
-Press **F12** anywhere, including in game, to show or hide the window. With **Overlay** ticked
-(the default) the window stays on top of the game and is slightly see-through. Run the game in
-**Borderless** or **Windowed** display mode; in exclusive Fullscreen, Windows can't draw another
-window over the game. The app is a separate window: it doesn't hook into or draw inside the game.
-Windows reserves F12 for debuggers, so instead of a registered hotkey the app checks F12's
-pressed state about 25 times a second (no keyboard hook).
-F12 is also Steam's default screenshot key; if that bothers you, change Steam's key.
+Short names work when typing: `sl` Star-Lord, `ws` Winter Soldier, `cnd` Cloak & Dagger,
+`hulk`, `doc`, `jeff`, `pool`.
 
-## Your profile and hero pool
+The **⚙** menu has: Overlay on top (default on, slightly see-through), Compact (hides the portrait
+grid for a small window), Only suggest my ★ heroes, Refresh meta, Check for app updates, change
+profile, open the data folder.
 
-Click **Link rivalsdata profile** and paste your rivalsdata.com profile link (or UID). The header then
-shows your name, rank and season win rate. Right-click any portrait to star it as part of your hero
-pool: starred heroes get a small boost in the suggestions, and **Only my pool** limits suggestions to
-them. (Per-hero stats from your profile aren't used: rivalsdata only serves those through its private,
-bot-protected API.)
+## How picks are scored
 
-## How it decides
+Each hero you can still pick gets:
 
-Each available hero gets a score from two parts:
+1. **Meta**: win rate from [rivalsdata.com](https://rivalsdata.com/stats) (small samples are
+   pulled toward 50%) plus a bonus for its tier. Refreshed every 12 hours, cached, with a bundled
+   snapshot as a fallback.
+2. **Counters**: matchup rules in `heroes.json` (for example hitscan beats flyers, divers are weak
+   to crowd control). The **Meta ↔ Counters** slider sets the balance.
+3. **Comp shape**: the enemy comp is labeled (for example *Triple tank (3-1-2) · Brawl comp*) and
+   picks get a boost against lopsided comps: anti-tank vs triple tank, backline divers vs triple
+   support, burst vs triple DPS.
+4. **Your pool**: ★ heroes get a small boost.
 
-1. **Meta** from [rivalsdata.com](https://rivalsdata.com/stats): win rate (small samples are pulled
-   toward 50%) plus a bonus for its tier. The app refreshes this at most every 12 hours and caches it.
-   If the site can't be reached it uses the last cache, then the snapshot bundled in the app.
-2. **Counters**: hand-written matchup rules in `heroes.json` (for example "hitscan is good vs flyers",
-   "divers are weak vs crowd control"). rivalsdata.com's own Counters page is still "Coming Soon";
-   once it ships, the app can switch to that data.
+Banned heroes and heroes already on your team are skipped. Both teams can play the same hero.
+When 4 or more teammates are entered, a yellow bar says which role your team is missing.
 
-The slider in the app sets how much counters matter compared with meta.
+Counter rules exist for DPS heroes only; Tank and Support picks use the meta alone.
 
-Banned heroes and heroes already on your team are skipped. The enemy having a hero doesn't stop you
-from picking it too.
+## Profile
+
+**⚙ → Change rivalsdata profile** (or the profile button) takes your
+`rivalsdata.com/player/<UID>` link. The header then shows your name, rank and season win rate.
+Per-hero stats from your profile aren't used: rivalsdata only serves those through a private,
+bot-protected API.
+
+## Updates
+
+The app checks GitHub for a newer build on start. When there is one, an orange **⬆ Update** button
+appears: click it, and the app downloads the new exe, replaces itself and restarts. You can also
+use **⚙ → Check for app updates**. This needs the repository to be public.
 
 ## Safety
 
-Everything is entered by hand. The app does **not** read game memory, network traffic or your screen.
-NetEase's Fair Play Notice of Dec 10, 2026 says plugins that read hidden ban/pick info are cheating
-and can get accounts banned, so automatic detection is deliberately left out.
+Everything is entered by you. The app does **not** read game memory, network traffic or your
+screen, and it never touches the game process. F12 works by checking whether the key is pressed
+(Windows reserves F12 for debuggers, so a normal registered hotkey isn't possible); there is no
+keyboard hook. NetEase has banned tools that inject into the game or reveal hidden information
+(Blitz in Feb 2025, and the Fair Play Notice of Dec 10, 2026); this app does neither.
 
-## Editing the counters
+## Customizing
 
-On first run the app copies `heroes.json` to `%APPDATA%\RivalsDPSPick\heroes.json`. Edit that file
-(tags, `strong_vs_tags`, `weak_vs_tags`, `strong_vs`, `weak_vs`) and restart the app.
-Delete it to go back to the defaults. Heroes marked `"confidence": "low"` are rough guesses.
+Your files live in `%APPDATA%\RivalsDPSPick`:
 
-Tags used: `tank`, `dive`, `brawl`, `poke`, `flyer`, `melee`, `hitscan`, `burst`, `barrier`,
-`sustain`, `cc`, `zone`, `squishy`.
+- `heroes.json`: hero tags and counter rules. Edit and restart; delete it to get the defaults back.
+  Tags: `tank`, `dive`, `brawl`, `poke`, `flyer`, `melee`, `hitscan`, `burst`, `barrier`,
+  `sustain`, `cc`, `zone`, `squishy`. Heroes marked `"confidence": "low"` are rough guesses.
+- `portraits\<slug>.png`: your own image for a hero (for example `spider-man.png`) wins over the
+  bundled one. Heroes released after your build are downloaded from the wiki.
+- `settings.json`: profile, ★ pool, overlay and compact settings.
+- `meta_cache.json`: the last meta download.
 
-## Getting the .exe
-
-Download `RivalsDPSPick.exe` from the **Latest build** release on the Releases page. Every push to
-`main` rebuilds it on GitHub Actions. Pushing a tag like `v0.1.0` also makes a versioned release.
-
-Windows SmartScreen may warn that the exe is from an unknown publisher, because it isn't code-signed.
-Click **More info**, then **Run anyway**.
-
-## Running from source
+## Building from source
 
 ```
 python -m pip install -r requirements-dev.txt
@@ -95,6 +101,12 @@ python -m pytest -q
 python run.py
 ```
 
-The window is built with PySide6 (Qt).
+Every push to `main` runs the tests and builds `RivalsDPSPick.exe` on GitHub Actions (Windows),
+then publishes it to the **latest** release. Pushing a tag like `v1.0.0` also makes a versioned
+release. The window uses PySide6 (Qt).
 
-Not affiliated with NetEase, Marvel or rivalsdata.com.
+## Credits
+
+Meta data: [rivalsdata.com](https://rivalsdata.com). Hero portraits: the
+[Marvel Rivals wiki](https://marvelrivals.fandom.com). Not affiliated with NetEase, Marvel,
+rivalsdata.com or Fandom.

@@ -1,0 +1,97 @@
+"""In-app updates from the GitHub "latest" release.
+
+Each build on main publishes RivalsDPSPick.exe to the release tagged `latest`
+and records the commit it was built from. The app compares that commit with
+the one baked into it (rivals_pick/_build.py, written by CI) and, if newer,
+downloads the exe and swaps itself through a tiny batch file after it exits.
+"""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import urllib.error
+import urllib.request
+from dataclasses import dataclass
+from pathlib import Path
+
+REPO = "kenwoozie420-dev/rivals-dps-pick"
+RELEASE_API = f"https://api.github.com/repos/{REPO}/releases/tags/latest"
+ASSET = "RivalsDPSPick.exe"
+USER_AGENT = "RivalsDPSPick-updater"
+
+try:
+    from ._build import BUILD_SHA  # written by the CI build
+except ImportError:  # running from source
+    BUILD_SHA = "dev"
+
+
+@dataclass
+class UpdateInfo:
+    available: bool
+    message: str
+    url: str = ""
+    sha: str = ""
+
+
+def _get_json(url: str, timeout: float = 15) -> dict:
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/vnd.github+json"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read())
+
+
+def check(current: str = BUILD_SHA, get_json=_get_json) -> UpdateInfo:
+    try:
+        rel = get_json(RELEASE_API)
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return UpdateInfo(False, "Can't see the release: the GitHub repo is private (see README › Updates)")
+        return UpdateInfo(False, f"Update check failed (HTTP {e.code})")
+    except Exception as e:
+        return UpdateInfo(False, f"Update check failed ({type(e).__name__})")
+    sha = (rel.get("target_commitish") or "")[:7]
+    asset = next((a for a in rel.get("assets", []) if a.get("name") == ASSET), None)
+    if not asset:
+        return UpdateInfo(False, "No exe in the latest release yet")
+    if current != "dev" and sha and sha == current[:7]:
+        return UpdateInfo(False, f"You're up to date ({sha})", asset["browser_download_url"], sha)
+    return UpdateInfo(True, f"New version available ({sha or 'latest'})", asset["browser_download_url"], sha)
+
+
+def can_self_update() -> bool:
+    return getattr(sys, "frozen", False) and sys.platform.startswith("win")
+
+
+def download(url: str, dest: Path, timeout: float = 60) -> Path:
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/octet-stream"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp, open(dest, "wb") as f:
+        while chunk := resp.read(1 << 16):
+            f.write(chunk)
+    if dest.stat().st_size < 1_000_000:
+        raise ValueError("download looks incomplete")
+    return dest
+
+
+def swap_script(pid: int, new_exe: Path, target: Path) -> str:
+    """Batch file: wait for this process to exit, replace the exe, start it again."""
+    return "\r\n".join([
+        "@echo off",
+        ":wait",
+        f'tasklist /FI "PID eq {pid}" | find "{pid}" >nul && (timeout /t 1 /nobreak >nul & goto wait)',
+        f'move /y "{new_exe}" "{target}" >nul',
+        f'start "" "{target}"',
+        'del "%~f0"',
+    ]) + "\r\n"
+
+
+def install(url: str) -> None:
+    """Download the new exe and hand over to the swap script. The caller must then quit."""
+    target = Path(sys.executable)
+    tmp = Path(tempfile.gettempdir())
+    new_exe = download(url, tmp / "RivalsDPSPick-new.exe")
+    bat = tmp / "RivalsDPSPick-update.bat"
+    bat.write_text(swap_script(os.getpid(), new_exe, target), encoding="ascii")
+    flags = 0x08000000 | 0x00000008  # CREATE_NO_WINDOW | DETACHED_PROCESS
+    subprocess.Popen(["cmd", "/c", str(bat)], creationflags=flags, close_fds=True)

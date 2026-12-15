@@ -4,3 +4,4 @@ build/
 dist/
 *.spec
 .venv/
+rivals_pick/_build.py

@@ -22,8 +22,11 @@ jobs:
         run: pip install -r requirements-dev.txt
       - name: Run tests
         run: python -m pytest -q
+      - name: Stamp build commit
+        shell: bash
+        run: echo "BUILD_SHA = \"${GITHUB_SHA::7}\"" > rivals_pick/_build.py
       - name: Build exe
-        run: pyinstaller --onefile --windowed --name RivalsDPSPick --add-data "rivals_pick/data;rivals_pick/data" run.py
+        run: pyinstaller --onefile --windowed --name RivalsDPSPick --icon assets/icon.ico --add-data "rivals_pick/data;rivals_pick/data" run.py
       - uses: actions/upload-artifact@v4
         with:
           name: RivalsDPSPick

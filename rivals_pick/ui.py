@@ -8,14 +8,14 @@ from __future__ import annotations
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
-from PySide6.QtCore import QEvent, QObject, QSize, Qt, Signal
-from PySide6.QtGui import (QColor, QFont, QIcon, QImage, QKeySequence, QLinearGradient, QPainter, QPainterPath,
+from PySide6.QtCore import QEvent, QObject, QSize, Qt, QUrl, Signal
+from PySide6.QtGui import (QAction, QColor, QDesktopServices, QFont, QIcon, QImage, QKeySequence, QLinearGradient, QPainter, QPainterPath,
                            QPen, QPixmap, QShortcut)
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
-                               QInputDialog, QLineEdit, QMainWindow, QPushButton, QScrollArea, QSlider, QToolButton, QVBoxLayout,
+                               QInputDialog, QLineEdit, QMainWindow, QMenu, QMessageBox, QPushButton, QScrollArea, QSlider, QToolButton, QVBoxLayout,
                                QWidget)
 
-from . import __version__, data_store, engine, portraits, profile, scraper
+from . import __version__, data_store, engine, portraits, profile, scraper, updater
 
 STEPS = [  # key, title, color, max heroes
     ("ban", "Bans", "#ff4d5e", 6),  # 3 per team
@@ -27,32 +27,45 @@ NEXT_STEP = {"ban": "ally", "ally": "enemy"}  # auto-advance when a step is full
 ROLE_COLORS = {"vanguard": "#4c7dff", "duelist": "#ff5c6c", "strategist": "#2ecc9a"}
 ROLE_TITLES = {"vanguard": "Vanguard", "duelist": "Duelist", "strategist": "Strategist"}
 TIER_COLORS = {"S+": "#ff9f1c", "S": "#ffd23f", "A": "#7bd389", "B": "#4cc9f0", "C": "#a0a4ab", "D": "#6c7078"}
-TILE = 64
-GRID_COLS = 8
+TILE = 50
+GRID_COLS = 10
 
 QSS = """
-* { font-family: 'Segoe UI', 'Inter', sans-serif; color: #e6e8eb; }
-QMainWindow, #root { background: #0f1115; }
-#card { background: #171a21; border: 1px solid #23272f; border-radius: 12px; }
-#title { font-size: 20px; font-weight: 700; }
+* { font-family: 'Segoe UI', 'Inter', sans-serif; color: #e6e8eb; font-size: 12px; }
+QMainWindow, #root { background: #0d0f13; }
+#card { background: #15181e; border: 1px solid #21252d; border-radius: 12px; }
+#title { font-size: 16px; font-weight: 700; }
 #muted { color: #8a8f98; }
-#pill { background: #1f232b; border-radius: 10px; padding: 4px 10px; color: #a9aeb6; }
-QLineEdit { background: #1f232b; border: 1px solid #2a2f38; border-radius: 8px; padding: 6px 10px; }
-QPushButton { background: #232832; border: 1px solid #2d333d; border-radius: 8px; padding: 6px 12px; }
-QPushButton:hover { background: #2b313c; }
-QPushButton#chip { border-radius: 14px; padding: 4px 12px; }
-QPushButton#chip:checked { background: #e6e8eb; color: #0f1115; border-color: #e6e8eb; }
-QPushButton#step { text-align: left; padding: 10px 14px; border-radius: 10px; font-size: 14px; }
-QToolButton#hero { background: transparent; border: none; border-radius: 10px; padding: 4px; font-size: 11px; }
-QToolButton#hero:hover { background: #1f232b; }
-QCheckBox::indicator { width: 16px; height: 16px; }
+#foot { color: #5d626b; font-size: 10px; }
+#dot { font-size: 14px; }
+#teamrow { background: #1a1d24; border: 1px solid #22262e; border-radius: 10px; }
+QLineEdit { background: #1d2128; border: 1px solid #2a2f38; border-radius: 8px; padding: 7px 10px; }
+QLineEdit:focus { border-color: #ff7a45; }
+QPushButton { background: #22262f; border: 1px solid #2c313b; border-radius: 8px; padding: 5px 11px; }
+QPushButton:hover { background: #2a2f3a; }
+QPushButton#ghost { background: transparent; border: 1px solid #2c313b; }
+QPushButton#ghost:hover { background: #1d2128; }
+QPushButton#accent { background: #ff7a45; color: #0d0f13; border: none; font-weight: 700; }
+QPushButton#chip { border-radius: 13px; padding: 3px 10px; }
+QPushButton#chip:checked { background: #e6e8eb; color: #0d0f13; border-color: #e6e8eb; font-weight: 600; }
+QPushButton#hint { background: #2a2412; border: 1px solid #6b5a1e; color: #ffd23f; text-align: left;
+                   padding: 6px 10px; border-radius: 8px; }
+QToolButton#menu { background: transparent; border: 1px solid #2c313b; border-radius: 8px; padding: 3px 8px;
+                   font-size: 15px; }
+QToolButton#menu::menu-indicator { image: none; }
+QToolButton#hero { background: transparent; border: none; border-radius: 8px; padding: 1px; }
+QToolButton#hero:hover { background: #232832; }
+QMenu { background: #1a1d24; border: 1px solid #2c313b; padding: 4px; }
+QMenu::item { padding: 6px 18px 6px 24px; border-radius: 6px; }
+QMenu::item:selected { background: #2a2f3a; }
+QMenu::item:disabled { color: #5d626b; }
 QSlider::groove:horizontal { height: 4px; background: #2a2f38; border-radius: 2px; }
 QSlider::handle:horizontal { background: #e6e8eb; width: 14px; margin: -6px 0; border-radius: 7px; }
 QScrollArea, QScrollArea > QWidget > QWidget { border: none; background: transparent; }
 QScrollBar:vertical { background: transparent; width: 8px; }
 QScrollBar::handle:vertical { background: #2a2f38; border-radius: 4px; }
 QScrollBar::add-line, QScrollBar::sub-line { height: 0; }
-QToolTip { background: #232832; color: #e6e8eb; border: 1px solid #2d333d; }
+QToolTip { background: #22262f; color: #e6e8eb; border: 1px solid #2c313b; }
 """
 
 
@@ -142,6 +155,7 @@ class Bus(QObject):
     portrait_ready = Signal(str, str)  # slug, path
     meta_ready = Signal(dict, str)
     profile_ready = Signal(dict, str)
+    update_ready = Signal(object)
 
 
 class HeroButton(QToolButton):
@@ -157,20 +171,47 @@ class HeroButton(QToolButton):
         super().__init__()
         self.hero = hero
         self.setObjectName("hero")
-        self.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
+        self.setToolButtonStyle(Qt.ToolButtonIconOnly)
         self.setIconSize(QSize(TILE, TILE))
-        self.setFixedSize(TILE + 26, TILE + 34)
+        self.setFixedSize(TILE + 4, TILE + 4)
         self.setCursor(Qt.PointingHandCursor)
-        name = hero["name"].replace(" (Vanguard)", " (T)").replace(" (Duelist)", " (D)").replace(" (Strategist)", " (S)")
-        self.setText(name if len(name) <= 13 else name[:12] + "…")
         self.setToolTip(f"{hero['name']} · {ROLE_TITLES[hero['role']]}\nRight-click: add to / remove from your hero pool")
+
+
+class TeamRow(QFrame):
+    """One draft row (Bans / Your team / Enemy team): click the label area to make it the active step."""
+    clicked = Signal(str)
+
+    def __init__(self, key: str):
+        super().__init__()
+        self.key = key
+        self.setObjectName("teamrow")
+        self.setCursor(Qt.PointingHandCursor)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(10, 6, 10, 6)
+        lay.setSpacing(8)
+        self.label = QLabel()
+        self.label.setFixedWidth(92)
+        lay.addWidget(self.label)
+        self.slots = QHBoxLayout()
+        self.slots.setSpacing(4)
+        self.slots.setAlignment(Qt.AlignLeft)
+        lay.addLayout(self.slots, 1)
+
+    def mousePressEvent(self, e):
+        self.clicked.emit(self.key)
+        super().mousePressEvent(e)
+
+
+SLOT = 42
+TILE_SMALL = 50
 
 
 class Window(QMainWindow):
     def __init__(self, fetch_portraits: bool = True):
         super().__init__()
         self.setWindowTitle(f"Rivals DPS Pick {__version__}")
-        self.resize(1340, 840)
+        self.setWindowIcon(QIcon(str(data_store.PACKAGE_DATA / "logo.png")))
         self.dir = data_store.user_dir()
         self.pdir = portraits.portrait_dir(self.dir)
         self.heroes = sorted(data_store.load_heroes(self.dir), key=lambda h: h["name"])
@@ -183,10 +224,12 @@ class Window(QMainWindow):
         self.role_filter = "all"
         self.suggest_role = "duelist"
         self.images: dict[str, QPixmap] = {}
+        self.update_info = None
         self.bus = Bus()
         self.bus.portrait_ready.connect(self._portrait_ready)
         self.bus.meta_ready.connect(self._meta_ready)
         self.bus.profile_ready.connect(self._profile_ready)
+        self.bus.update_ready.connect(self._update_ready)
         self.settings = profile.Settings(self.dir / "settings.json")
         self.pool = ThreadPoolExecutor(max_workers=4)
         for h in self.heroes:
@@ -201,6 +244,7 @@ class Window(QMainWindow):
             self.refresh_profile()
         if fetch_portraits:
             self._fetch_missing_portraits()
+            self.check_updates(silent=True)
         self.redraw()
 
     # ---------- images ----------
@@ -240,118 +284,143 @@ class Window(QMainWindow):
         root = QWidget(objectName="root")
         self.setCentralWidget(root)
         outer = QVBoxLayout(root)
-        outer.setContentsMargins(16, 14, 16, 10)
-        outer.setSpacing(12)
+        outer.setContentsMargins(12, 10, 12, 8)
+        outer.setSpacing(8)
 
+        # header: logo, title, status dot, profile, new match, menu
         head = QHBoxLayout()
+        head.setSpacing(8)
+        logo = QLabel()
+        logo.setPixmap(QPixmap(str(data_store.PACKAGE_DATA / "logo.png")).scaled(
+            26, 26, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        head.addWidget(logo)
         head.addWidget(QLabel("Rivals DPS Pick", objectName="title"))
-        self.status = QLabel("Loading meta…", objectName="pill")
+        self.status = QLabel("●", objectName="dot")
+        self.status.setToolTip("Loading meta…")
         head.addWidget(self.status)
         head.addStretch()
-        self.profile_btn = QPushButton("Link rivalsdata profile")
+        self.update_btn = QPushButton("⬆ Update", objectName="accent")
+        self.update_btn.setCursor(Qt.PointingHandCursor)
+        self.update_btn.clicked.connect(self.install_update)
+        self.update_btn.hide()
+        head.addWidget(self.update_btn)
+        self.profile_btn = QPushButton("Link profile", objectName="ghost")
         self.profile_btn.setCursor(Qt.PointingHandCursor)
         self.profile_btn.clicked.connect(self.ask_profile)
         head.addWidget(self.profile_btn)
-        self.overlay = QCheckBox("Overlay  (F12)")
-        self.overlay.setToolTip("Keep the window on top of the game and slightly see-through.\n"
-                                "F12 shows/hides it from inside the game (borderless or windowed mode).")
-        self.overlay.setChecked(self.settings.data.get("overlay", True))
-        self.overlay.toggled.connect(self._on_top)
-        head.addWidget(self.overlay)
-        b = QPushButton("Update meta")
-        b.clicked.connect(lambda: self.refresh_meta(force=True))
-        head.addWidget(b)
-        b = QPushButton("New match  (Ctrl+R)")
+        b = QPushButton("New match", objectName="ghost")
+        b.setToolTip("Clear everything (Ctrl+R)")
+        b.setCursor(Qt.PointingHandCursor)
         b.clicked.connect(self.new_match)
         head.addWidget(b)
-        outer.addLayout(head)
 
-        steps = QHBoxLayout()
-        steps.setSpacing(10)
-        self.step_buttons: dict[str, QPushButton] = {}
-        for key, *_ in STEPS:
-            sb = QPushButton(objectName="step")
-            sb.setCursor(Qt.PointingHandCursor)
-            sb.clicked.connect(lambda _=False, k=key: self.set_step(k))
-            self.step_buttons[key] = sb
-            steps.addWidget(sb, 1)
-        outer.addLayout(steps)
-
-        body = QHBoxLayout()
-        body.setSpacing(12)
-        outer.addLayout(body, 1)
-
-        grid_card = QFrame(objectName="card")
-        gl = QVBoxLayout(grid_card)
-        gl.setContentsMargins(14, 12, 14, 12)
-        bar = QHBoxLayout()
-        self.hint = QLabel(objectName="muted", wordWrap=True)
-        bar.addWidget(self.hint, 1)
-        group = QButtonGroup(self)
-        self.filter_chips: list[QPushButton] = []
-        for key, label in (("all", "All"), ("vanguard", "Vanguard"), ("duelist", "Duelist"),
-                           ("strategist", "Strategist")):
-            c = QPushButton(label, objectName="chip", checkable=True, checked=key == "all")
-            c.clicked.connect(lambda _=False, k=key: self._set_filter(k))
-            group.addButton(c)
-            bar.addWidget(c)
-            self.filter_chips.append(c)
-        gl.addLayout(bar)
-        qb = QHBoxLayout()
-        self.search = QLineEdit(placeholderText="Type a hero, Enter to add  ·  1–6 = enemy slot, Ctrl+1–5 = your slot, "
-                                                "Esc = back to game")
-        self.search.textChanged.connect(lambda _t: self._on_search())
-        self.search.installEventFilter(self)
-        qb.addWidget(self.search, 1)
-        self.compact = QCheckBox("Compact")
-        self.compact.setToolTip("Hide the portrait grid: only slots, typing and picks")
+        menu_btn = QToolButton(objectName="menu")
+        menu_btn.setText("⚙")
+        menu_btn.setPopupMode(QToolButton.InstantPopup)
+        menu = QMenu(menu_btn)
+        self.overlay = QAction("Overlay on top of the game (F12)", self, checkable=True)
+        self.overlay.setChecked(self.settings.data.get("overlay", True))
+        self.overlay.toggled.connect(self._on_top)
+        self.compact = QAction("Compact (hide hero grid)", self, checkable=True)
         self.compact.setChecked(self.settings.data.get("compact", False))
         self.compact.toggled.connect(self._set_compact)
-        qb.addWidget(self.compact)
-        gl.addLayout(qb)
+        self.only_pool = QAction("Only suggest my ★ heroes", self, checkable=True)
+        self.only_pool.toggled.connect(lambda _on: self.update_results())
+        for a in (self.overlay, self.compact, self.only_pool):
+            menu.addAction(a)
+        menu.addSeparator()
+        menu.addAction("Refresh meta now", lambda: self.refresh_meta(force=True))
+        menu.addAction("Check for app updates", lambda: self.check_updates(silent=False))
+        menu.addAction("Change rivalsdata profile…", self.ask_profile)
+        menu.addAction("Open data folder", lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.dir))))
+        menu.addSeparator()
+        menu.addAction(f"Version {__version__} ({updater.BUILD_SHA[:7]})").setEnabled(False)
+        menu_btn.setMenu(menu)
+        head.addWidget(menu_btn)
+        outer.addLayout(head)
+
+        body = QHBoxLayout()
+        body.setSpacing(10)
+        outer.addLayout(body, 1)
+
+        # ---- left: draft
+        left = QFrame(objectName="card")
+        ll = QVBoxLayout(left)
+        ll.setContentsMargins(10, 10, 10, 10)
+        ll.setSpacing(6)
+        self.team_rows: dict[str, TeamRow] = {}
+        self.slot_rows: dict[str, QHBoxLayout] = {}
+        for key, *_ in STEPS:
+            tr = TeamRow(key)
+            tr.clicked.connect(self.set_step)
+            self.team_rows[key] = tr
+            self.slot_rows[key] = tr.slots
+            ll.addWidget(tr)
+
+        sb = QHBoxLayout()
+        sb.setSpacing(6)
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Type a hero + Enter   ·   1–6 swap enemy   ·   Ctrl+1–5 swap yours")
+        self.search.textChanged.connect(lambda _t: self._on_search())
+        self.search.installEventFilter(self)
+        sb.addWidget(self.search, 1)
+        group = QButtonGroup(self)
+        self.filter_chips: list[QPushButton] = []
+        for key, label, tip in (("all", "All", "All heroes"), ("vanguard", "T", "Vanguards"),
+                                ("duelist", "D", "Duelists"), ("strategist", "S", "Strategists")):
+            c = QPushButton(label, objectName="chip", checkable=True, checked=key == "all")
+            c.setToolTip(tip)
+            c.setFixedWidth(40 if key == "all" else 30)
+            c.clicked.connect(lambda _=False, k=key: self._set_filter(k))
+            group.addButton(c)
+            sb.addWidget(c)
+            self.filter_chips.append(c)
+        ll.addLayout(sb)
+
+        self.hint = QLabel(objectName="muted", wordWrap=True)
+        ll.addWidget(self.hint)
         self.match_box = QWidget()
         mb = QHBoxLayout(self.match_box)
-        mb.setContentsMargins(0, 2, 0, 2)
-        mb.setSpacing(4)
+        mb.setContentsMargins(0, 0, 0, 0)
         self.match_row = QHBoxLayout()
         self.match_row.setSpacing(4)
         mb.addLayout(self.match_row)
         mb.addStretch()
         self.match_box.hide()
-        gl.addWidget(self.match_box)
+        ll.addWidget(self.match_box)
+
         self.ban_box = QWidget()
         bb = QHBoxLayout(self.ban_box)
-        bb.setContentsMargins(4, 4, 4, 4)
-        bb.setSpacing(6)
-        bb.addWidget(QLabel("<span style='color:#ff4d5e;font-weight:600'>Most banned</span>"
-                            "<br><span style='color:#8a8f98;font-size:11px'>one click to ban</span>"))
+        bb.setContentsMargins(0, 0, 0, 0)
+        bb.setSpacing(4)
+        lab = QLabel("<span style='color:#ff4d5e;font-weight:600'>Most banned</span>")
+        lab.setFixedWidth(92)
+        bb.addWidget(lab)
         self.ban_row = QHBoxLayout()
-        self.ban_row.setSpacing(4)
+        self.ban_row.setSpacing(2)
         bb.addLayout(self.ban_row)
         bb.addStretch()
-        gl.addWidget(self.ban_box)
-        scroll = QScrollArea()
-        self.scroll = scroll
-        self.grid_card = grid_card
-        scroll.setWidgetResizable(True)
+        ll.addWidget(self.ban_box)
+
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
         holder = QWidget()
         self.grid = QGridLayout(holder)
-        self.grid.setSpacing(4)
+        self.grid.setSpacing(2)
+        self.grid.setContentsMargins(0, 0, 0, 0)
         self.grid.setAlignment(Qt.AlignTop | Qt.AlignLeft)
-        scroll.setWidget(holder)
-        gl.addWidget(scroll, 1)
+        self.scroll.setWidget(holder)
+        ll.addWidget(self.scroll, 1)
         self.compact_spacer = QLabel(
-            "<div style='color:#8a8f98;line-height:160%'><b style='color:#e6e8eb'>Keyboard</b><br>"
-            "<b>1–6</b> select an enemy slot, then type the new hero + <b>Enter</b><br>"
-            "<b>Ctrl+1–5</b> same for your team<br>"
-            "Type a hero + <b>Enter</b> adds it to the current step<br>"
-            "<b>Esc</b> clears, then hides the window (back to game)<br>"
-            "<b>F12</b> shows / hides the window<br>"
-            "Short names work: <i>sl</i> Star-Lord, <i>ws</i> Winter Soldier, <i>cnd</i> Cloak & Dagger</div>")
+            "<div style='color:#8a8f98;line-height:150%'>"
+            "<b>1–6</b> pick an enemy slot, type the new hero, <b>Enter</b><br>"
+            "<b>Ctrl+1–5</b> same for your team  ·  <b>Esc</b> back to the game<br>"
+            "Short names: <i>sl</i> Star-Lord, <i>ws</i> Winter Soldier, <i>cnd</i> Cloak & Dagger</div>")
         self.compact_spacer.setAlignment(Qt.AlignTop | Qt.AlignLeft)
         self.compact_spacer.setWordWrap(True)
-        gl.addWidget(self.compact_spacer, 1)
-        body.addWidget(grid_card, 1)
+        ll.addWidget(self.compact_spacer, 1)
+        self.grid_card = left
+        body.addWidget(left, 1)
 
         self.hero_buttons: dict[str, HeroButton] = {}
         for h in self.heroes:
@@ -360,29 +429,12 @@ class Window(QMainWindow):
             hb.right_clicked.connect(self.toggle_pool)
             self.hero_buttons[h["slug"]] = hb
 
-        side = QVBoxLayout()
-        side.setSpacing(12)
-        body.addLayout(side)
-        teams = QFrame(objectName="card")
-        teams.setFixedWidth(440)
-        tl = QVBoxLayout(teams)
-        tl.setContentsMargins(14, 12, 14, 12)
-        tl.setSpacing(6)
-        self.slot_rows: dict[str, QHBoxLayout] = {}
-        for key, title, color, _n in STEPS:
-            extra = " <span style='color:#6c7078'>(3 + 3)</span>" if key == "ban" else ""
-            tl.addWidget(QLabel(f"<span style='color:{color};font-weight:600'>{title}</span>{extra}"))
-            row = QHBoxLayout()
-            row.setSpacing(4)
-            row.setAlignment(Qt.AlignLeft)
-            self.slot_rows[key] = row
-            tl.addLayout(row)
-        side.addWidget(teams)
-
+        # ---- right: picks
         res = QFrame(objectName="card")
-        res.setFixedWidth(440)
+        res.setFixedWidth(370)
         rl = QVBoxLayout(res)
-        rl.setContentsMargins(14, 12, 14, 12)
+        rl.setContentsMargins(12, 10, 12, 10)
+        rl.setSpacing(6)
         rh = QHBoxLayout()
         rh.addWidget(QLabel("<span style='font-size:15px;font-weight:700'>Best picks</span>"))
         rh.addStretch()
@@ -395,37 +447,29 @@ class Window(QMainWindow):
             rg.addButton(c)
             rh.addWidget(c)
         rl.addLayout(rh)
-        cr = QHBoxLayout()
         self.comp = QLabel(objectName="muted", wordWrap=True)
-        cr.addWidget(self.comp, 1)
-        self.only_pool = QCheckBox("Only my pool")
-        self.only_pool.setToolTip("Only suggest heroes you starred (right-click a portrait)")
-        self.only_pool.toggled.connect(lambda _on: self.update_results())
-        cr.addWidget(self.only_pool)
-        rl.addLayout(cr)
+        rl.addWidget(self.comp)
         self.role_hint = QPushButton(objectName="hint")
         self.role_hint.setCursor(Qt.PointingHandCursor)
-        self.role_hint.setStyleSheet("QPushButton#hint{background:#2a2412;border:1px solid #6b5a1e;color:#ffd23f;"
-                                     "text-align:left;padding:6px 10px;border-radius:8px;}")
         self.role_hint.clicked.connect(self._take_hint)
         self.role_hint.hide()
         rl.addWidget(self.role_hint)
+        self.results = QVBoxLayout()
+        self.results.setSpacing(6)
+        rl.addLayout(self.results)
+        rl.addStretch()
         sl = QHBoxLayout()
         sl.addWidget(QLabel("Meta", objectName="muted"))
         self.slider = QSlider(Qt.Horizontal, minimum=0, maximum=30, value=15)
+        self.slider.setToolTip("How much counters matter compared with the meta")
         self.slider.valueChanged.connect(lambda _v: self.update_results())
         sl.addWidget(self.slider)
         sl.addWidget(QLabel("Counters", objectName="muted"))
         rl.addLayout(sl)
-        self.results = QVBoxLayout()
-        self.results.setSpacing(8)
-        rl.addLayout(self.results)
-        rl.addStretch()
-        side.addWidget(res, 1)
+        body.addWidget(res)
 
-        foot = QLabel("F12: show/hide   ·   Manual input only: this app does not read the game.   Meta: rivalsdata.com   ·   Portraits: "
-                      "Marvel Rivals wiki   ·   Not affiliated with NetEase or Marvel.", objectName="muted")
-        foot.setStyleSheet("font-size: 11px;")
+        foot = QLabel("F12 show/hide  ·  right-click a hero to ★ it  ·  manual input only, never reads the game  ·  "
+                      "data: rivalsdata.com  ·  not affiliated with NetEase or Marvel", objectName="foot")
         outer.addWidget(foot)
         self._layout_grid()
         self._set_compact(self.compact.isChecked(), save=False)
@@ -440,20 +484,21 @@ class Window(QMainWindow):
         q = self.search.text().strip().lower()
         row = 0
         roles = ["vanguard", "duelist", "strategist"] if self.role_filter == "all" else [self.role_filter]
+        cols = GRID_COLS
         for role in roles:
             members = [h for h in self.heroes if h["role"] == role and (not q or q in h["name"].lower())]
             if not members:
                 continue
-            header = QLabel(f"<span style='color:{ROLE_COLORS[role]};font-weight:700;letter-spacing:1px'>"
-                            f"{ROLE_TITLES[role].upper()}</span>")
-            header.setContentsMargins(4, 6 if row else 0, 0, 2)
-            self.grid.addWidget(header, row, 0, 1, GRID_COLS)
+            header = QLabel(f"<span style='color:{ROLE_COLORS[role]};font-weight:700;font-size:11px;"
+                            f"letter-spacing:1px'>{ROLE_TITLES[role].upper()}</span>")
+            header.setContentsMargins(2, 4 if row else 0, 0, 0)
+            self.grid.addWidget(header, row, 0, 1, cols)
             row += 1
             for i, h in enumerate(members):
                 hb = self.hero_buttons[h["slug"]]
-                self.grid.addWidget(hb, row + i // GRID_COLS, i % GRID_COLS)
+                self.grid.addWidget(hb, row + i // cols, i % cols)
                 hb.show()
-            row += (len(members) + GRID_COLS - 1) // GRID_COLS
+            row += (len(members) + cols - 1) // cols
 
     # ---------- state ----------
     def _set_filter(self, key: str):
@@ -468,7 +513,7 @@ class Window(QMainWindow):
         self.settings.data["overlay"] = on
         self.settings.save()
         self.setWindowFlag(Qt.WindowStaysOnTopHint, on)
-        self.setWindowOpacity(0.94 if on else 1.0)
+        self.setWindowOpacity(0.95 if on else 1.0)
         if show:
             self.show()
 
@@ -487,8 +532,8 @@ class Window(QMainWindow):
         for i, h in enumerate(found):
             b = QToolButton()
             b.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
-            b.setIconSize(QSize(34, 34))
-            b.setIcon(QIcon(self.pix(h["slug"], 34)))
+            b.setIconSize(QSize(28, 28))
+            b.setIcon(QIcon(self.pix(h["slug"], 28)))
             b.setText(h["name"] + ("  ⏎" if i == 0 else ""))
             b.setStyleSheet("QToolButton{background:%s;border:none;border-radius:8px;padding:2px 8px 2px 2px;}"
                             % ("#2b313c" if i == 0 else "transparent"))
@@ -553,12 +598,7 @@ class Window(QMainWindow):
         self.compact_spacer.setVisible(on)
         for c in self.filter_chips:
             c.setVisible(not on)
-        if on:
-            self.grid_card.setMaximumWidth(460)
-            self.resize(940, 640)
-        else:
-            self.grid_card.setMaximumWidth(16777215)
-            self.resize(1340, 840)
+        self.resize(*((900, 470) if on else (1010, 700)))
 
     def toggle_visible(self):
         """F12: hide if showing, otherwise bring the window up on top of the game."""
@@ -651,16 +691,17 @@ class Window(QMainWindow):
     # ---------- drawing ----------
     def redraw(self):
         for i, (key, title, color, n) in enumerate(STEPS, 1):
-            b = self.step_buttons[key]
-            count = len(self.picks[key])
-            b.setText(f"{i}.  {title}      {count} / {n}")
-            if key == self.step:
-                b.setStyleSheet(f"background:{color}; color:#0f1115; border-color:{color}; font-weight:700;")
-            else:
-                b.setStyleSheet(f"border-left: 4px solid {color};")
+            tr = self.team_rows[key]
+            active = key == self.step
+            tr.label.setText(f"<span style='color:{color};font-weight:700'>{i}. {title}</span><br>"
+                             f"<span style='color:#8a8f98'>{len(self.picks[key])} / {n}"
+                             f"{'  ·  3+3' if key == 'ban' else ''}</span>")
+            tr.setStyleSheet(f"#teamrow{{background:{'#1d2129' if active else '#171a20'};"
+                             f"border:1px solid {color if active else '#22262e'};"
+                             f"border-left:4px solid {color};border-radius:10px;}}")
         title, color, _n = STEP[self.step]
-        self.hint.setText(f"Click heroes to add to <span style='color:{color};font-weight:600'>{title}</span>"
-                          " · click again to remove · right-click ★ your heroes")
+        self.hint.setText(f"Adding to <span style='color:{color};font-weight:600'>{title}</span>: click a hero or type "
+                          "its name  ·  click a slot to swap, right-click it to remove")
         if self.selected:
             k, i = self.selected
             self.hint.setText(f"<span style='color:#ffd23f;font-weight:600'>Swap:</span> click or type the hero replacing "
@@ -680,14 +721,14 @@ class Window(QMainWindow):
                 if key == "ban" and i == 3:
                     row.addSpacing(14)  # 3 bans per team
                 btn = QToolButton()
-                btn.setIconSize(QSize(46, 46))
-                btn.setFixedSize(52, 52)
+                btn.setIconSize(QSize(SLOT, SLOT))
+                btn.setFixedSize(SLOT + 4, SLOT + 4)
                 btn.setStyleSheet("QToolButton{background:#1f232b;border:1px dashed #2d333d;border-radius:9px;}")
                 btn.setCursor(Qt.PointingHandCursor)
                 btn.clicked.connect(lambda _=False, k=key, i=i: self.select_slot(k, i))
                 if i < len(self.picks[key]):
                     slug = self.picks[key][i]
-                    btn.setIcon(QIcon(decorate(self.pix(slug, 46), "ban" if key == "ban" else None)))
+                    btn.setIcon(QIcon(decorate(self.pix(slug, SLOT), "ban" if key == "ban" else None)))
                     btn.setToolTip(f"{self.by_slug[slug]['name']}\nClick, then click the new hero to swap."
                                    "\nRight-click to remove.")
                     sel = self.selected == (key, i)
@@ -712,12 +753,12 @@ class Window(QMainWindow):
         for slug in engine.ban_suggestions(self.meta, self.heroes, taken, top=8):
             b = QToolButton()
             b.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
-            b.setIconSize(QSize(44, 44))
-            b.setFixedSize(58, 66)
-            b.setIcon(QIcon(self.pix(slug, 44)))
+            b.setIconSize(QSize(34, 34))
+            b.setFixedSize(44, 52)
+            b.setIcon(QIcon(self.pix(slug, 34)))
             b.setText(f"{stats[slug]['banrate']:.0f}%")
             b.setToolTip(f"Ban {self.by_slug[slug]['name']} ({stats[slug]['banrate']:.1f}% ban rate)")
-            b.setStyleSheet("QToolButton{background:transparent;border:none;color:#ff8a95;font-size:11px;}"
+            b.setStyleSheet("QToolButton{background:transparent;border:none;color:#ff8a95;font-size:10px;}"
                             "QToolButton:hover{background:#2a1d22;border-radius:8px;}")
             b.setCursor(Qt.PointingHandCursor)
             b.clicked.connect(lambda _=False, s=slug: self._quick_ban(s))
@@ -758,16 +799,16 @@ class Window(QMainWindow):
         w.setStyleSheet("#best{background:#1f2a3a;border:1px solid #3d8bfd;border-radius:10px;}"
                         "#pick{background:#1d2129;border-radius:10px;}")
         lay = QHBoxLayout(w)
-        lay.setContentsMargins(8, 8, 10, 8)
+        lay.setContentsMargins(6, 6, 8, 6)
         img = QLabel()
-        img.setPixmap(decorate(self.pix(s.slug, 60 if i == 0 else 46), None, s.slug in self.settings.pool))
+        img.setPixmap(decorate(self.pix(s.slug, 52 if i == 0 else 38), None, s.slug in self.settings.pool))
         lay.addWidget(img)
         col = QVBoxLayout()
         col.setSpacing(2)
         st = (self.meta.get("heroes") or {}).get(s.slug, {})
         tier = st.get("tier", "?")
         tc = TIER_COLORS.get(tier, "#a0a4ab")
-        name = QLabel(f"<span style='font-size:{16 if i == 0 else 13}px;font-weight:700'>{i + 1}. {s.name}</span>"
+        name = QLabel(f"<span style='font-size:{15 if i == 0 else 13}px;font-weight:700'>{i + 1}. {s.name}</span>"
                       f"&nbsp;&nbsp;<span style='background:{tc};color:#0f1115;font-weight:700'>&nbsp;{tier}&nbsp;"
                       "</span>"
                       + (f"&nbsp;&nbsp;<span style='color:#8a8f98'>{st['winrate']:.1f}% WR</span>" if st else ""))
@@ -828,7 +869,7 @@ class Window(QMainWindow):
 
     def _show_profile(self, prof: dict | None, error: str = ""):
         if not prof:
-            self.profile_btn.setText("Couldn't load profile" if error else "Link rivalsdata profile")
+            self.profile_btn.setText("Couldn't load profile" if error else "Link profile")
             return
         bits = [prof.get("name", "?")]
         if prof.get("rank"):
@@ -841,7 +882,8 @@ class Window(QMainWindow):
 
     # ---------- meta ----------
     def refresh_meta(self, force: bool):
-        self.status.setText("Updating meta…")
+        self.status.setToolTip("Updating meta…")
+        self.status.setStyleSheet("color:#8a8f98;")
 
         def job():
             meta, msg = scraper.get_meta(self.dir / "meta_cache.json", self.snapshot, force=force)
@@ -851,13 +893,49 @@ class Window(QMainWindow):
 
     def _meta_ready(self, meta: dict, msg: str):
         self.meta = meta
-        self.status.setText(msg)
+        live = msg.startswith("Meta")
+        self.status.setText("●  live meta" if live else "●  offline meta")
+        self.status.setStyleSheet(f"color:{'#2ecc9a' if live else '#ffb020'};font-size:11px;")
+        self.status.setToolTip(msg)
         self.update_results()
+
+    # ---------- app updates ----------
+    def check_updates(self, silent: bool):
+        def job():
+            self.bus.update_ready.emit((updater.check(), silent))
+
+        self.pool.submit(job)
+
+    def _update_ready(self, payload):
+        info, silent = payload
+        self.update_info = info
+        can = info.available and updater.can_self_update()
+        self.update_btn.setVisible(can)
+        self.update_btn.setToolTip(info.message)
+        if not silent and not can:
+            QMessageBox.information(self, "App updates", info.message if updater.can_self_update() or not info.available
+                                    else info.message + "\n(Updates install only in the .exe build.)")
+
+    def install_update(self):
+        if not self.update_info or not self.update_info.available:
+            return
+        self.update_btn.setText("Downloading…")
+        self.update_btn.setEnabled(False)
+        QApplication.processEvents()
+        try:
+            updater.install(self.update_info.url)
+        except Exception as e:
+            self.update_btn.setText("⬆ Update")
+            self.update_btn.setEnabled(True)
+            QMessageBox.warning(self, "Update failed", f"Couldn't download the update ({type(e).__name__}).")
+            return
+        QApplication.quit()  # the swap script replaces the exe and starts the new version
 
 
 def main():
     app = QApplication(sys.argv)
     app.setStyleSheet(QSS)
+    app.setWindowIcon(QIcon(str(data_store.PACKAGE_DATA / "logo.png")))
     w = Window()
     w._on_top(w.overlay.isChecked(), show=False)
     w.show()
