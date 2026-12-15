@@ -81,7 +81,8 @@ def test_toggle_visible_and_hotkey_noop_off_windows(window):
     assert not w.isVisible()
     w.toggle_visible()
     assert w.isVisible()
-    hk = GlobalHotkey("F12", w.toggle_visible)
+    hk = GlobalHotkey(w.hotkey_name, w.toggle_visible)
+    assert hk.key == "Insert"
     hk.press(True)   # key down hides
     assert not w.isVisible()
     hk.press(True)   # still held: no repeat
@@ -178,3 +179,13 @@ def test_banned_hero_blocked_from_typing_and_swaps(window):
     w.remove("ban", "cloak-dagger")  # unban from the Bans row
     w.toggle("cloak-dagger")
     assert "cloak-dagger" in w.picks["ally"]
+
+
+def test_change_hotkey(window):
+    from rivals_pick.hotkey import VK, GlobalHotkey
+    w = window
+    w.hotkey = GlobalHotkey(w.hotkey_name, w.toggle_visible)
+    w.set_hotkey("Home")
+    assert w.hotkey.vk == VK["Home"] and w.settings.data["hotkey"] == "Home"
+    assert w.foot.text().startswith("Home show/hide")
+    w.hotkey.unregister()

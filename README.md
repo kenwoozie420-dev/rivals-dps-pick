@@ -16,13 +16,13 @@
 2. Set Marvel Rivals to **Borderless** or **Windowed** display mode, so the app can sit on top.
 3. During the draft, fill in the three rows in order: **1. Bans** (3 + 3), **2. Your team**,
    **3. Enemy team**. Click portraits or just type a hero name and press **Enter**.
-4. Read the **Best picks** on the right. Press **F12** to hide the window and go back to the game.
+4. Read the **Best picks** on the right. Press **Insert** to hide the window and go back to the game.
 
 ## Everyday use
 
 | Action | How |
 |---|---|
-| Show / hide the app in game | **F12** |
+| Show / hide the app in game | **Insert** (change it in ⚙ → Show/hide key) |
 | Add a hero to the active row | Click its portrait, or type 2–3 letters + **Enter** |
 | Switch the active row | Click the row, or click an empty slot in it |
 | Enemy swapped a hero | **1–6** (enemy slot) → type the new hero → **Enter** |
@@ -38,7 +38,8 @@ Short names work when typing: `sl` Star-Lord, `ws` Winter Soldier, `cnd` Cloak &
 `hulk`, `doc`, `jeff`, `pool`.
 
 The **⚙** menu has: Overlay on top (default on, slightly see-through), Compact (hides the portrait
-grid for a small window), Only suggest my ★ heroes, Refresh meta, Check for app updates, change
+grid for a small window), Only suggest my ★ heroes, Show/hide key (Insert, Home, End, Page Up/Down,
+Pause, Scroll Lock or F6–F11), Refresh meta, Check for app updates, change
 profile, open the data folder.
 
 ## How picks are scored
@@ -76,9 +77,9 @@ use **⚙ → Check for app updates**. This needs the repository to be public.
 ## Safety
 
 Everything is entered by you. The app does **not** read game memory, network traffic or your
-screen, and it never touches the game process. F12 works by checking whether the key is pressed
-(Windows reserves F12 for debuggers, so a normal registered hotkey isn't possible); there is no
-keyboard hook. NetEase has banned tools that inject into the game or reveal hidden information
+screen, and it never touches the game process. The show/hide key works by checking whether the key
+is pressed about 25 times a second; there is no keyboard hook. The default, **Insert**, isn't used by
+Steam (F12 screenshot, Shift+Tab overlay) or by Marvel Rivals' default controls. NetEase has banned tools that inject into the game or reveal hidden information
 (Blitz in Feb 2025, and the Fair Play Notice of Dec 10, 2026); this app does neither.
 
 ## Customizing
@@ -90,7 +91,7 @@ Your files live in `%APPDATA%\RivalsDPSPick`:
   `sustain`, `cc`, `zone`, `squishy`. Heroes marked `"confidence": "low"` are rough guesses.
 - `portraits\<slug>.png`: your own image for a hero (for example `spider-man.png`) wins over the
   bundled one. Heroes released after your build are downloaded from the wiki.
-- `settings.json`: profile, ★ pool, overlay and compact settings.
+- `settings.json`: profile, ★ pool, show/hide key, overlay and compact settings.
 - `meta_cache.json`: the last meta download.
 
 ## Building from source

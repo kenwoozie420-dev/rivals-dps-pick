@@ -9,13 +9,13 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 
 from PySide6.QtCore import QEvent, QObject, QSize, Qt, QUrl, Signal
-from PySide6.QtGui import (QAction, QColor, QDesktopServices, QFont, QIcon, QImage, QKeySequence, QLinearGradient, QPainter, QPainterPath,
+from PySide6.QtGui import (QAction, QActionGroup, QColor, QDesktopServices, QFont, QIcon, QImage, QKeySequence, QLinearGradient, QPainter, QPainterPath,
                            QPen, QPixmap, QShortcut)
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
                                QInputDialog, QLineEdit, QMainWindow, QMenu, QMessageBox, QPushButton, QScrollArea, QSlider, QToolButton, QVBoxLayout,
                                QWidget)
 
-from . import __version__, data_store, engine, portraits, profile, scraper, updater
+from . import __version__, data_store, engine, hotkey, portraits, profile, scraper, updater
 
 STEPS = [  # key, title, color, max heroes
     ("ban", "Bans", "#ff4d5e", 6),  # 3 per team
@@ -27,6 +27,8 @@ NEXT_STEP = {"ban": "ally", "ally": "enemy"}  # auto-advance when a step is full
 ROLE_COLORS = {"vanguard": "#4c7dff", "duelist": "#ff5c6c", "strategist": "#2ecc9a"}
 ROLE_TITLES = {"vanguard": "Vanguard", "duelist": "Duelist", "strategist": "Strategist"}
 TIER_COLORS = {"S+": "#ff9f1c", "S": "#ffd23f", "A": "#7bd389", "B": "#4cc9f0", "C": "#a0a4ab", "D": "#6c7078"}
+FOOT = ("{key} show/hide  ·  right-click a hero to ★ it  ·  manual input only, never reads the game  ·  "
+        "data: rivalsdata.com  ·  not affiliated with NetEase or Marvel")
 TILE = 50
 GRID_COLS = 10
 
@@ -231,6 +233,10 @@ class Window(QMainWindow):
         self.bus.profile_ready.connect(self._profile_ready)
         self.bus.update_ready.connect(self._update_ready)
         self.settings = profile.Settings(self.dir / "settings.json")
+        self.hotkey_name = self.settings.data.get("hotkey", hotkey.DEFAULT_KEY)
+        if self.hotkey_name not in hotkey.VK:
+            self.hotkey_name = hotkey.DEFAULT_KEY
+        self.hotkey = None  # set by main()
         self.pool = ThreadPoolExecutor(max_workers=4)
         for h in self.heroes:
             local = portraits.local_portrait(self.pdir, h["slug"])
@@ -318,7 +324,7 @@ class Window(QMainWindow):
         menu_btn.setText("⚙")
         menu_btn.setPopupMode(QToolButton.InstantPopup)
         menu = QMenu(menu_btn)
-        self.overlay = QAction("Overlay on top of the game (F12)", self, checkable=True)
+        self.overlay = QAction("Overlay on top of the game", self, checkable=True)
         self.overlay.setChecked(self.settings.data.get("overlay", True))
         self.overlay.toggled.connect(self._on_top)
         self.compact = QAction("Compact (hide hero grid)", self, checkable=True)
@@ -328,6 +334,16 @@ class Window(QMainWindow):
         self.only_pool.toggled.connect(lambda _on: self.update_results())
         for a in (self.overlay, self.compact, self.only_pool):
             menu.addAction(a)
+        self.key_menu = menu.addMenu("Show/hide key")
+        key_group = QActionGroup(self)
+        self.key_actions: dict[str, QAction] = {}
+        for k in hotkey.CHOICES:
+            a = QAction(k, self, checkable=True)
+            a.setChecked(k == self.hotkey_name)
+            a.triggered.connect(lambda _=False, k=k: self.set_hotkey(k))
+            key_group.addAction(a)
+            self.key_menu.addAction(a)
+            self.key_actions[k] = a
         menu.addSeparator()
         menu.addAction("Refresh meta now", lambda: self.refresh_meta(force=True))
         menu.addAction("Check for app updates", lambda: self.check_updates(silent=False))
@@ -468,8 +484,7 @@ class Window(QMainWindow):
         rl.addLayout(sl)
         body.addWidget(res)
 
-        foot = QLabel("F12 show/hide  ·  right-click a hero to ★ it  ·  manual input only, never reads the game  ·  "
-                      "data: rivalsdata.com  ·  not affiliated with NetEase or Marvel", objectName="foot")
+        self.foot = foot = QLabel(FOOT.format(key=self.hotkey_name), objectName="foot")
         outer.addWidget(foot)
         self._layout_grid()
         self._set_compact(self.compact.isChecked(), save=False)
@@ -606,8 +621,17 @@ class Window(QMainWindow):
             c.setVisible(not on)
         self.resize(*((900, 470) if on else (1010, 700)))
 
+    def set_hotkey(self, key: str):
+        self.hotkey_name = key
+        self.settings.data["hotkey"] = key
+        self.settings.save()
+        if self.hotkey:
+            self.hotkey.set_key(key)
+        self.foot.setText(FOOT.format(key=key))
+        self.key_actions[key].setChecked(True)
+
     def toggle_visible(self):
-        """F12: hide if showing, otherwise bring the window up on top of the game."""
+        """Show/hide key: hide if showing, otherwise bring the window up on top of the game."""
         if self.isVisible() and not self.isMinimized():
             self.hide()
         else:
@@ -957,7 +981,8 @@ def main():
     w._on_top(w.overlay.isChecked(), show=False)
     w.show()
     from .hotkey import GlobalHotkey
-    hk = GlobalHotkey("F12", w.toggle_visible, app)
+    hk = GlobalHotkey(w.hotkey_name, w.toggle_visible, app)
+    w.hotkey = hk
     code = app.exec()
     hk.unregister()
     sys.exit(code)
