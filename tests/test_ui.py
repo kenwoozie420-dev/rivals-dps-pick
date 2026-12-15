@@ -225,3 +225,13 @@ def test_mini_overlay_shows_top3(window):
     assert w.settings.data["mini_pos"] == [10, 20]
     w.mini_action.setChecked(False)
     assert not w.mini.isVisible()
+
+
+def test_reset_stats(window):
+    w = window
+    w.set_played("storm")
+    w.record_result(False)
+    assert w.history.hero_record("storm") == (0, 1)
+    assert w.reset_stats(confirm=False)
+    assert w.history.matches == [] and not w.history.path.exists()
+    assert w.history.path.with_suffix(".jsonl.bak").exists()

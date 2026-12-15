@@ -33,6 +33,12 @@ class History:
             f.write(json.dumps(m) + "\n")
         return m
 
+    def reset(self):
+        """Delete all saved matches (keeps a .bak copy of the old file)."""
+        if self.path.exists():
+            self.path.replace(self.path.with_suffix(".jsonl.bak"))
+        self.matches = []
+
     def hero_record(self, slug: str) -> tuple[int, int]:
         w = sum(1 for m in self.matches if m.get("played") == slug and m["won"])
         l = sum(1 for m in self.matches if m.get("played") == slug and not m["won"])

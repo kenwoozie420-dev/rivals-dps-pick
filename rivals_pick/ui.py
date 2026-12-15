@@ -1057,8 +1057,29 @@ class Window(QMainWindow):
         lab = QLabel("".join(rows))
         lab.setTextFormat(Qt.RichText)
         lay.addWidget(lab)
+        lay.addStretch(1)
+        row = QHBoxLayout()
+        reset = QPushButton("Reset stats")
+        reset.setEnabled(bool(total))
+        reset.clicked.connect(lambda: self.reset_stats() and d.accept())
+        close = QPushButton("Close")
+        close.clicked.connect(d.accept)
+        row.addWidget(reset)
+        row.addStretch(1)
+        row.addWidget(close)
+        lay.addLayout(row)
         d.resize(360, 420)
         d.exec()
+
+    def reset_stats(self, confirm: bool = True) -> bool:
+        if confirm and QMessageBox.question(
+                self, "Reset stats", "Delete all saved wins and losses? This can't be undone in the app.",
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+            return False
+        self.history.reset()
+        self.update_results()
+        self.hint.setText("Stats reset")
+        return True
 
     def _set_mini(self, on: bool, save: bool = True):
         if save:
