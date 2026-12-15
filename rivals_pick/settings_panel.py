@@ -196,6 +196,17 @@ class SettingsPanel(QFrame):
             "hold Tab in a match, come back here and pick the hero next to each portrait it doesn't know "
             "(yellow = a guess, check it). Dead heroes with a countdown are recognised too. "
             "Once per hero is enough.", objectName="sub", wordWrap=True))
+        icons = QHBoxLayout()
+        ob = QPushButton("Open icons folder")
+        ob.setToolTip("Put scoreboard portraits here, named Hela.png, Hela-Lord.png, Hela-Champion.gif …")
+        ob.clicked.connect(lambda: ((self.w.dir / "scoreboard_icons").mkdir(exist_ok=True),
+                                    QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.w.dir / "scoreboard_icons")))))
+        rl = QPushButton("Reload icons")
+        rl.clicked.connect(self._reload_icons)
+        icons.addWidget(ob)
+        icons.addWidget(rl)
+        icons.addStretch(1)
+        lay.addLayout(icons)
         self.teach_box = QWidget()
         self.teach_grid = QGridLayout(self.teach_box)
         self.teach_grid.setContentsMargins(0, 0, 0, 0)
@@ -230,6 +241,16 @@ class SettingsPanel(QFrame):
             if w.capture_blank:
                 lines.append("<span style='color:#ff8a95'>The screenshot is black: use Borderless mode.</span>")
         self.tab_diag.setText("<br>".join(lines))
+
+    def _reload_icons(self):
+        self.w._matcher = None
+        m = self.w.matcher
+        heroes = len({s for s, _ in m.refs})
+        bad = self.w.icon_files_bad
+        self.tab_status.setText(f"Knows {heroes} heroes ({len(m.refs)} portraits)."
+                                + (f" Not recognised: {', '.join(bad[:8])}" if bad else ""))
+        if self.w.last_capture is not None:
+            self.w.on_scoreboard(self.w.last_capture)
 
     def refresh_teach(self):
         while self.teach_grid.count():

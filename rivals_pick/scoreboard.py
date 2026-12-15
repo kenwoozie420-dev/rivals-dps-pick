@@ -171,6 +171,63 @@ class Matcher:
             return []
 
 
+VARIANTS = ("lord", "champion")
+IMAGE_EXT = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp")
+
+
+def _key(name: str) -> str:
+    return "".join(ch for ch in name.lower() if ch.isalnum())
+
+
+def hero_from_filename(stem: str, heroes: list[dict]) -> tuple[str | None, str]:
+    """"Hela-Lord" -> ("hela", "lord"), "Star-Lord" -> ("star-lord", "normal"), "Hela 2" -> ("hela", "normal")."""
+    keys = {}
+    for h in heroes:
+        for k in (h["name"], h["slug"], h.get("wiki_name", "")):
+            if _key(k):
+                keys[_key(k)] = h["slug"]
+
+    def lookup(name: str) -> str | None:
+        return keys.get(_key(name)) or keys.get(_key(name.rstrip("0123456789 _-()")))
+
+    if lookup(stem):  # the whole name is a hero, e.g. "Star-Lord"
+        return lookup(stem), "normal"
+    for v in VARIANTS:
+        for sep in "-_ ":
+            if stem.lower().endswith(sep + v):
+                return lookup(stem[: -len(v) - 1]), v
+    return None, "normal"
+
+
+def load_icon_folder(folder: Path, heroes: list[dict]) -> tuple[list[tuple[str, list[float]]], list[str]]:
+    """Scoreboard portraits from image files named after the hero ("Hela.png", "Hela-Lord.png",
+    "Hela-Champion.gif"). Every frame of an animated file is used. Returns (refs, unrecognised file names)."""
+    from PySide6.QtGui import QImageReader
+    refs: list[tuple[str, list[float]]] = []
+    bad: list[str] = []
+    if not folder.is_dir():
+        return refs, bad
+    for f in sorted(folder.rglob("*")):
+        if f.suffix.lower() not in IMAGE_EXT:
+            continue
+        slug, _variant = hero_from_filename(f.stem, heroes)
+        if not slug:
+            bad.append(f.name)
+            continue
+        reader = QImageReader(str(f))
+        frames = 0
+        while frames < 24:
+            img = reader.read()
+            if img.isNull():
+                break
+            if frames % 3 == 0:  # a few frames of an animation are plenty
+                refs.append((slug, signature(img)))
+            frames += 1
+            if not reader.supportsAnimation() or not reader.canRead():
+                break
+    return refs, bad
+
+
 def to_pixels(img: QImage, rect: tuple[float, float, float, float], dy: float = 0.0) -> QRect:
     x, y, w, h = rect
     H = img.height()

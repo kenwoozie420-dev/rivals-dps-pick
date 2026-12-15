@@ -114,3 +114,24 @@ def test_dead_hero_with_countdown_still_matches():
     p.drawText(box, Qt.AlignCenter, "7")
     p.end()
     assert scoreboard.read(dead, LAYOUT, m).enemies == ENEMY
+
+
+def test_icon_files_named_by_hero(tmp_path):
+    import json
+    heroes = json.loads((PACKAGE_DATA / "heroes.json").read_text(encoding="utf-8"))["heroes"]
+    f = scoreboard.hero_from_filename
+    assert f("Hela", heroes) == ("hela", "normal")
+    assert f("Hela-Lord", heroes) == ("hela", "lord")
+    assert f("Hela-Champion", heroes) == ("hela", "champion")
+    assert f("Star-Lord", heroes) == ("star-lord", "normal")
+    assert f("Star-Lord-Lord", heroes) == ("star-lord", "lord")
+    assert f("Cloak & Dagger-Champion", heroes) == ("cloak-dagger", "champion")
+    assert f("Hulk", heroes)[0] == "bruce-banner" or f("Bruce Banner", heroes)[0] == "bruce-banner"
+    assert f("Nobody", heroes)[0] is None
+    pics = _pics()
+    pics["storm"].save(str(tmp_path / "Storm-Lord.png"))
+    pics["hela"].save(str(tmp_path / "Hela.png"))
+    (tmp_path / "readme.txt").write_text("x")
+    pics["hela"].save(str(tmp_path / "Someone.png"))
+    refs, bad = scoreboard.load_icon_folder(tmp_path, heroes)
+    assert sorted(s for s, _ in refs) == ["hela", "storm"] and bad == ["Someone.png"]

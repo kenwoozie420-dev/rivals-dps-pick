@@ -1048,6 +1048,11 @@ class Window(QMainWindow):
             self._matcher = scoreboard.Matcher(scoreboard.Matcher.load_refs(self.dir / "scoreboard_refs.json"),
                                                layout.hidden if layout else None)
             self._matcher.set_icons({s: p.toImage() for s, p in self.images.items()})
+            self.icon_files_bad = []
+            for folder in (data_store.PACKAGE_DATA / "scoreboard_icons", self.dir / "scoreboard_icons"):
+                refs, bad = scoreboard.load_icon_folder(folder, self.heroes)
+                self._matcher.refs.extend(refs)
+                self.icon_files_bad += bad
         return self._matcher
 
     capture_blank = False

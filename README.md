@@ -57,6 +57,9 @@ in Marvel Rivals and compares the 12 portraits with ones you taught it (pick the
 in that same page). It never reads the game's memory, files or network. Enemy heroes shown as "?" are
 left empty. NetEase hasn't said whether automatic screen reading is allowed: turning it on is your call.
 Use Borderless or Windowed mode.
+You can also skip teaching: put scoreboard portraits in ⚙ → Tab scoreboard → **Open icons folder**, named
+after the hero (`Hela.png`, `Hela-Lord.png`, `Hela-Champion.gif`; animated files use several frames), then
+press **Reload icons**.
 
 ## How picks are scored
 
