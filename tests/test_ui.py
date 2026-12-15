@@ -271,3 +271,39 @@ def test_profile_records_feed_scoring(window):
     w.set_played("magik")
     w.record_result(True)
     assert w._personal()["magik"][1:] == (4, 0)
+
+
+def test_pool_import_real_layout(window):
+    from tests.test_profile import REAL_HTML, REAL_TEXT
+    cands = window.pool_candidates(REAL_TEXT, REAL_HTML)
+    assert cands[:2] == [("spider-man", "3W 0L on profile"), ("star-lord", "2W 1L on profile")]
+
+
+def test_settings_panel_pages(window):
+    w = window
+    p = w.settings_panel
+    w.open_settings()
+    assert not p.isHidden() and p.stack.currentIndex() == 0
+    w.show_stats()
+    assert "Logged here" in p.stats_label.text()
+    p.key_box.setCurrentText("Home")
+    assert w.hotkey_name == "Home"
+    w.set_hotkey("End")
+    assert p.key_box.currentText() == "End"
+    # Display page checkboxes follow the actions both ways
+    w.mini_action.setChecked(True)
+    w.mini_action.setChecked(False)
+    assert w.set_profile("https://rivalsdata.com/player/123456") .startswith("Linked")
+    assert w.settings.data["uid"] == "123456"
+    assert w.set_profile("") == "Profile unlinked."
+    from tests.test_profile import REAL_HTML, REAL_TEXT
+    w.import_pool()
+    p.paste.setPlainText(REAL_TEXT)
+    p.paste.html = REAL_HTML
+    p.detect()
+    assert len(p.checks) == 2
+    p._apply(True)
+    assert w.settings.pool == ["spider-man", "star-lord"]
+    assert w.settings.data["profile_records"] == {"spider-man": [3, 0], "star-lord": [2, 1]}
+    p.close_panel()
+    assert p.isHidden()

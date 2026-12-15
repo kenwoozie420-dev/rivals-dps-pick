@@ -83,3 +83,47 @@ def test_heroes_in_html_from_icons():
             '<img alt="Star-Lord"><img src="/img/hero_the_thing_icon.webp"><img src="/x/logo.png">'
             '<img title="Cloak &amp; Dagger">')
     assert heroes_in_html(page, _heroes()) == ["storm", "star-lord", "the-thing", "cloak-dagger"]
+
+
+REAL_TEXT = """Rivals Data
+Leaderboard
+Heroes
+Team-Ups
+Crosshairs
+sharpcluster
+Platinum 1
+75 RS
+80% WR12W - 3L
+Socials
+Heroes
+KDAWR
+* 11.7419.3 / 5.0 / 4.0
+100% WR3W - 0L
+* 6.5119.7 / 4.3 / 1.3
+67% WR2W - 1L
+Played with
+* pennysud 15 Games
+80% WR12W - 3L
+Crosshairs
+Competitive
+15h ago
+"""
+
+REAL_HTML = ('<nav><a href="/stats">Heroes</a><a href="/crosshairs">Crosshairs</a></nav>'
+             '<img alt="" src="https://cdn.rivalsdata.com/assets/icons/31016213.webp">'
+             '<p>80<!-- -->% WR</p><p>12<!-- -->W<!-- --> - 3L</p>'
+             '<p>Heroes</p><img alt="" src="/assets/heroes/spider-man.webp"><span>100% WR</span>'
+             '<img alt="" src="/assets/heroes/star-lord.webp"><span>67% WR</span>'
+             '<p>Played with</p><img src="/assets/heroes/hela.webp">Competitive'
+             '<img src="/assets/heroes/blade.webp">')
+
+
+def test_hulk_icon_alias():
+    from rivals_pick.profile import heroes_in_html
+    assert heroes_in_html('<img src="/assets/heroes/bruce-banner.webp">', _heroes()) == ["bruce-banner"]
+
+
+def test_real_layout_skips_menu_overview_and_matches():
+    from rivals_pick.profile import heroes_in_html, heroes_section, heroes_section_records
+    assert heroes_section_records(REAL_TEXT) == [(3, 0), (2, 1)]
+    assert heroes_in_html(heroes_section(REAL_HTML), _heroes()) == ["spider-man", "star-lord"]

@@ -10,12 +10,13 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QSize, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import (QAction, QActionGroup, QColor, QDesktopServices, QFont, QIcon, QImage, QKeySequence, QLinearGradient, QPainter, QPainterPath,
+from PySide6.QtGui import (QAction, QColor, QDesktopServices, QFont, QIcon, QImage, QKeySequence, QLinearGradient, QPainter, QPainterPath,
                            QPen, QPixmap, QShortcut)
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
                                QDialog, QInputDialog, QLineEdit, QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSlider, QToolButton, QVBoxLayout,
                                QWidget)
 
+from .settings_panel import SettingsPanel
 from . import __version__, data_store, engine, history, hotkey, portraits, profile, scraper, updater
 
 STEPS = [  # key, title, color, max heroes
@@ -55,9 +56,9 @@ QPushButton#loss { background: #33171b; border-color: #6b2630; color: #ff8a95; f
 QPushButton#chip:checked { background: #e6e8eb; color: #0d0f13; border-color: #e6e8eb; font-weight: 600; }
 QPushButton#hint { background: #2a2412; border: 1px solid #6b5a1e; color: #ffd23f; text-align: left;
                    padding: 6px 10px; border-radius: 8px; }
-QToolButton#menu { background: transparent; border: 1px solid #2c313b; border-radius: 8px; padding: 3px 8px;
+QPushButton#gear { background: transparent; border: 1px solid #2c313b; border-radius: 8px; padding: 3px 9px;
                    font-size: 15px; }
-QToolButton#menu::menu-indicator { image: none; }
+QPushButton#gear:hover { background: #1d2128; }
 QToolButton#hero { background: transparent; border: none; border-radius: 8px; padding: 1px; }
 QToolButton#hero:hover { background: #232832; }
 QMenu { background: #1a1d24; border: 1px solid #2c313b; padding: 4px; }
@@ -212,19 +213,6 @@ SLOT = 42
 TILE_SMALL = 50
 
 
-class PasteBox(QPlainTextEdit):
-    """Plain text box that also keeps the HTML of what was pasted (hero icons only exist there)."""
-
-    def __init__(self):
-        super().__init__()
-        self.html = ""
-
-    def insertFromMimeData(self, source):
-        if source.hasHtml():
-            self.html += source.html()
-        super().insertFromMimeData(source)
-
-
 class MiniOverlay(QWidget):
     """Small frameless strip with the top 3 picks. Drag it anywhere; double-click opens the app."""
     open_main = Signal()
@@ -320,6 +308,7 @@ class Window(QMainWindow):
             if local:
                 self._load_image(h["slug"], str(local))
         self._build()
+        self.settings_panel = SettingsPanel(self, self.centralWidget())
         QShortcut(QKeySequence("Ctrl+R"), self, activated=self.new_match)
         self.refresh_meta(force=False)
         self._show_profile(self.settings.data.get("profile"))
@@ -398,10 +387,6 @@ class Window(QMainWindow):
         b.clicked.connect(self.new_match)
         head.addWidget(b)
 
-        menu_btn = QToolButton(objectName="menu")
-        menu_btn.setText("⚙")
-        menu_btn.setPopupMode(QToolButton.InstantPopup)
-        menu = QMenu(menu_btn)
         self.overlay = QAction("Overlay on top of the game", self, checkable=True)
         self.overlay.setChecked(self.settings.data.get("overlay", True))
         self.overlay.toggled.connect(self._on_top)
@@ -413,28 +398,10 @@ class Window(QMainWindow):
         self.mini_action.toggled.connect(self._set_mini)
         self.only_pool = QAction("Only suggest my ★ heroes", self, checkable=True)
         self.only_pool.toggled.connect(lambda _on: self.update_results())
-        for a in (self.overlay, self.compact, self.mini_action, self.only_pool):
-            menu.addAction(a)
-        self.key_menu = menu.addMenu("Show/hide key")
-        key_group = QActionGroup(self)
-        self.key_actions: dict[str, QAction] = {}
-        for k in hotkey.CHOICES:
-            a = QAction(k, self, checkable=True)
-            a.setChecked(k == self.hotkey_name)
-            a.triggered.connect(lambda _=False, k=k: self.set_hotkey(k))
-            key_group.addAction(a)
-            self.key_menu.addAction(a)
-            self.key_actions[k] = a
-        menu.addSeparator()
-        menu.addAction("My stats…", self.show_stats)
-        menu.addAction("Import hero pool…", self.import_pool)
-        menu.addAction("Refresh meta now", lambda: self.refresh_meta(force=True))
-        menu.addAction("Check for app updates", lambda: self.check_updates(silent=False))
-        menu.addAction("Change rivalsdata profile…", self.ask_profile)
-        menu.addAction("Open data folder", lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.dir))))
-        menu.addSeparator()
-        menu.addAction(f"Version {__version__} ({updater.BUILD_SHA[:7]})").setEnabled(False)
-        menu_btn.setMenu(menu)
+        menu_btn = QPushButton("⚙", objectName="gear")
+        menu_btn.setToolTip("Settings")
+        menu_btn.setCursor(Qt.PointingHandCursor)
+        menu_btn.clicked.connect(lambda: self.open_settings())
         head.addWidget(menu_btn)
         outer.addLayout(head)
 
@@ -735,7 +702,9 @@ class Window(QMainWindow):
         if self.hotkey:
             self.hotkey.set_key(key)
         self.foot.setText(FOOT.format(key=key))
-        self.key_actions[key].setChecked(True)
+        box = getattr(getattr(self, "settings_panel", None), "key_box", None)
+        if box is not None and box.currentText() != key:
+            box.setCurrentText(key)
 
     def toggle_visible(self):
         """Show/hide key: hide if showing, otherwise bring the window up on top of the game."""
@@ -1056,54 +1025,18 @@ class Window(QMainWindow):
                           f"({name}).</span> New match started.")
 
     def show_stats(self):
-        s = self.history.summary()
-        total = s["wins"] + s["losses"]
-        pct = lambda w, l: f"{100 * w / (w + l):.0f}%" if w + l else "–"
-        rows = [f"<h3>My stats</h3><p>{total} matches  ·  {s['wins']}W {s['losses']}L  ·  "
-                f"{pct(s['wins'], s['losses'])}</p><b>By hero</b><table cellpadding=3>"]
-        for slug, (w, l) in s["heroes"][:15]:
-            rows.append(f"<tr><td>{self.by_slug.get(slug, {'name': slug})['name']}</td><td>{w}W {l}L</td>"
-                        f"<td>{pct(w, l)}</td></tr>")
-        rows.append("</table><br><b>Against comps</b><table cellpadding=3>")
-        for style, (w, l) in s["styles"][:10]:
-            rows.append(f"<tr><td>{style}</td><td>{w}W {l}L</td><td>{pct(w, l)}</td></tr>")
-        rows.append("</table>")
-        prof = self.settings.data.get("profile_records", {})
-        if prof:
-            rows.append("<br><b>From your rivalsdata profile</b><table cellpadding=3>")
-            for slug, (w, l) in sorted(prof.items(), key=lambda kv: -sum(kv[1])):
-                rows.append(f"<tr><td>{self.by_slug.get(slug, {'name': slug})['name']}</td>"
-                            f"<td>{w}W {l}L</td><td>{pct(w, l)}</td></tr>")
-            rows.append("</table>")
-        if not total and not prof:
-            rows = ["<h3>My stats</h3><p>No matches yet. After a match, click the hero you played in "
-                    "Best picks, then Won or Lost.</p>"]
-        d = QDialog(self)
-        d.setWindowTitle("My stats")
-        lay = QVBoxLayout(d)
-        lab = QLabel("".join(rows))
-        lab.setTextFormat(Qt.RichText)
-        lay.addWidget(lab)
-        lay.addStretch(1)
-        row = QHBoxLayout()
-        reset = QPushButton("Reset stats")
-        reset.setEnabled(bool(total))
-        reset.clicked.connect(lambda: self.reset_stats() and d.accept())
-        close = QPushButton("Close")
-        close.clicked.connect(d.accept)
-        row.addWidget(reset)
-        row.addStretch(1)
-        row.addWidget(close)
-        lay.addLayout(row)
-        d.resize(360, 420)
-        d.exec()
+        self.open_settings("My stats")
 
     def reset_stats(self, confirm: bool = True) -> bool:
+        """Forget logged matches and the imported profile W-L."""
         if confirm and QMessageBox.question(
                 self, "Reset stats", "Delete all saved wins and losses? This can't be undone in the app.",
                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
             return False
         self.history.reset()
+        self.settings.data.pop("profile_records", None)
+        self.settings.data.pop("profile_records_t", None)
+        self.settings.save()
         self.update_results()
         self.hint.setText("Stats reset")
         return True
@@ -1120,6 +1053,11 @@ class Window(QMainWindow):
             self.mini.show()
         else:
             self.mini.hide()
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        if hasattr(self, "settings_panel"):
+            self.settings_panel.setGeometry(self.centralWidget().rect())
 
     def closeEvent(self, e):
         self.mini.close()
@@ -1140,13 +1078,24 @@ class Window(QMainWindow):
         then heroes you logged 3+ games on."""
         out: list[tuple[str, str]] = []
         self.detected_records = {}
-        icons = profile.heroes_in_html(page_html, self.heroes) if page_html else []
+        icons = []
+        if page_html:
+            try:  # kept so a failed detection can be sent to the developer
+                (self.dir / "last_profile_paste.html").write_text(page_html, encoding="utf-8")
+                (self.dir / "last_profile_paste.txt").write_text(text, encoding="utf-8")
+            except OSError:
+                pass
+            icons = profile.heroes_in_html(profile.heroes_section(page_html), self.heroes)
+            if not icons:
+                icons = profile.heroes_in_html(page_html, self.heroes)
         if icons:
             recs = profile.heroes_section_records(text)
-            if len(recs) == len(icons):
-                self.detected_records = {s: list(r) for s, r in zip(icons, recs)}
-                pairs = sorted(zip(icons, recs), key=lambda p: -(p[1][0] + p[1][1]))
+            n = min(len(recs), len(icons))
+            if n:
+                self.detected_records = {s: list(r) for s, r in zip(icons[:n], recs[:n])}
+                pairs = sorted(zip(icons[:n], recs[:n]), key=lambda p: -(p[1][0] + p[1][1]))
                 out = [(s, f"{w}W {l}L on profile") for s, (w, l) in pairs]
+                out += [(s, "on profile") for s in icons[n:]]
             else:
                 out = [(s, "on profile") for s in icons]
         elif text.strip():
@@ -1172,80 +1121,29 @@ class Window(QMainWindow):
         self.hint.setText(f"Hero pool: {len(self.settings.pool)} heroes")
 
     def import_pool(self):
-        d = QDialog(self)
-        d.setWindowTitle("Import hero pool")
-        lay = QVBoxLayout(d)
-        uid = self.settings.data.get("uid")
-        lay.addWidget(QLabel(
-            "1. Open your rivalsdata profile in the browser and wait for it to load.<br>"
-            "2. Press <b>Ctrl+A</b>, then <b>Ctrl+C</b>.<br>3. Paste below and press <b>Detect</b>.",
-            textFormat=Qt.RichText, wordWrap=True))
-        if uid:
-            op = QPushButton("Open my profile")
-            op.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(f"https://rivalsdata.com/player/{uid}")))
-            lay.addWidget(op)
-        box = PasteBox()
-        box.setPlaceholderText("Paste the profile page here (Ctrl+V)")
-        lay.addWidget(box, 1)
-        det = QPushButton("Detect heroes")
-        lay.addWidget(det)
-        listw = QWidget()
-        ll = QVBoxLayout(listw)
-        ll.setContentsMargins(0, 0, 0, 0)
-        lay.addWidget(listw)
-        checks: list[tuple[QCheckBox, str]] = []
-
-        def detect():
-            while ll.count():
-                ll.takeAt(0).widget().deleteLater()
-            checks.clear()
-            cands = self.pool_candidates(box.toPlainText(), box.html)
-            if not cands:
-                ll.addWidget(QLabel("No heroes found. Copy the whole page after it finishes loading, "
-                                    "or right-click a hero icon on the page, Copy image address, and send it "
-                                    "to the developer.", wordWrap=True))
-            for i, (slug, why) in enumerate(cands):
-                c = QCheckBox(f"{self.by_slug[slug]['name']}  ·  {why}")
-                c.setChecked(i < 6 or "logged" in why)
-                ll.addWidget(c)
-                checks.append((c, slug))
-
-        det.clicked.connect(detect)
-        detect()
-        row = QHBoxLayout()
-        for label, replace in (("Replace my pool", True), ("Add to my pool", False)):
-            b = QPushButton(label)
-            b.clicked.connect(lambda _=False, r=replace: (
-                self.apply_pool([s for c, s in checks if c.isChecked()], r), d.accept()))
-            row.addWidget(b)
-        cancel = QPushButton("Cancel")
-        cancel.clicked.connect(d.reject)
-        row.addStretch(1)
-        row.addWidget(cancel)
-        lay.addLayout(row)
-        d.resize(420, 520)
-        d.exec()
+        self.open_settings("Hero pool")
 
     def ask_profile(self):
-        current = self.settings.data.get("uid", "")
-        text, ok = QInputDialog.getText(
-            self, "Link rivalsdata profile",
-            "Paste your rivalsdata.com profile link or your UID.\nLeave empty to unlink.", text=current)
-        if not ok:
-            return
+        self.open_settings("Profile")
+
+    def open_settings(self, page: str = "Display"):
+        self.settings_panel.open(page)
+
+    def set_profile(self, text: str) -> str:
+        """Link (or with empty text, unlink) a rivalsdata profile. Returns a status line."""
         if not text.strip():
             self.settings.data.pop("uid", None)
             self.settings.data.pop("profile", None)
             self.settings.save()
             self._show_profile(None)
-            return
+            return "Profile unlinked."
         uid = profile.parse_uid(text)
         if not uid:
-            self.profile_btn.setText("Not a valid link or UID")
-            return
+            return "That's not a valid profile link or UID."
         self.settings.data["uid"] = uid
         self.settings.save()
         self.refresh_profile()
+        return f"Linked UID {uid}. Loading…"
 
     def refresh_profile(self):
         uid = self.settings.data["uid"]
@@ -1310,9 +1208,13 @@ class Window(QMainWindow):
         can = info.available and updater.can_self_update()
         self.update_btn.setVisible(can)
         self.update_btn.setToolTip(info.message)
-        if not silent and not can:
-            QMessageBox.information(self, "App updates", info.message if updater.can_self_update() or not info.available
-                                    else info.message + "\n(Updates install only in the .exe build.)")
+        if not silent:
+            text = info.message
+            if info.available and not updater.can_self_update():
+                text += " (Updates install only in the .exe build.)"
+            elif can:
+                text += " Press ⬆ Update in the header."
+            self.settings_panel.show_update_result(text)
 
     def install_update(self):
         if not self.update_info or not self.update_info.available:

@@ -1,0 +1,334 @@
+"""Settings screen: slides over the main window, categories on the left, content on the right."""
+from __future__ import annotations
+
+from PySide6.QtCore import Qt, QUrl
+from PySide6.QtGui import QDesktopServices
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+                               QListWidgetItem, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea,
+                               QStackedWidget, QVBoxLayout, QWidget)
+
+from . import __version__, hotkey, profile, updater
+
+PAGES = ["Display", "Show/hide key", "Profile", "Hero pool", "My stats", "Meta data", "Updates", "About"]
+
+QSS = """
+#settings { background: #0d0f13; }
+#settings QListWidget { background: #15181e; border: 1px solid #21252d; border-radius: 12px; padding: 6px;
+                        outline: none; }
+#settings QListWidget::item { padding: 9px 12px; border-radius: 8px; color: #b9bec7; }
+#settings QListWidget::item:hover { background: #1d2128; }
+#settings QListWidget::item:selected { background: #ff7a45; color: #0d0f13; font-weight: 700; }
+#settings #page { background: #15181e; border: 1px solid #21252d; border-radius: 12px; }
+#settings #h1 { font-size: 17px; font-weight: 700; }
+#settings #sub { color: #8a8f98; }
+#settings QCheckBox { spacing: 8px; padding: 4px 0; }
+#settings QComboBox, #settings QPlainTextEdit { background: #1d2128; border: 1px solid #2a2f38; border-radius: 8px;
+                                                padding: 6px 8px; }
+"""
+
+
+class PasteBox(QPlainTextEdit):
+    """Plain text box that also keeps the HTML of what was pasted (hero icons only exist there)."""
+
+    def __init__(self):
+        super().__init__()
+        self.html = ""
+
+    def insertFromMimeData(self, source):
+        if source.hasHtml():
+            self.html += source.html()
+        super().insertFromMimeData(source)
+
+
+def _page(title: str, sub: str = "") -> tuple[QWidget, QVBoxLayout]:
+    inner = QWidget()
+    lay = QVBoxLayout(inner)
+    lay.setContentsMargins(18, 16, 18, 16)
+    lay.setSpacing(10)
+    lay.addWidget(QLabel(title, objectName="h1"))
+    if sub:
+        lay.addWidget(QLabel(sub, objectName="sub", wordWrap=True, textFormat=Qt.RichText))
+    scroll = QScrollArea(objectName="page")
+    scroll.setWidgetResizable(True)
+    scroll.setWidget(inner)
+    return scroll, lay
+
+
+class SettingsPanel(QFrame):
+    def __init__(self, win, parent: QWidget):
+        super().__init__(parent, objectName="settings")
+        self.w = win
+        self.setStyleSheet(QSS)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(12, 10, 12, 10)
+        outer.setSpacing(10)
+        head = QHBoxLayout()
+        back = QPushButton("←  Back", objectName="ghost")
+        back.setCursor(Qt.PointingHandCursor)
+        back.clicked.connect(self.close_panel)
+        head.addWidget(back)
+        head.addWidget(QLabel("Settings", objectName="title"))
+        head.addStretch(1)
+        head.addWidget(QLabel(f"v{__version__}", objectName="muted"))
+        outer.addLayout(head)
+
+        body = QHBoxLayout()
+        body.setSpacing(10)
+        self.nav = QListWidget()
+        self.nav.setFixedWidth(170)
+        self.nav.setCursor(Qt.PointingHandCursor)
+        for p in PAGES:
+            self.nav.addItem(QListWidgetItem(p))
+        body.addWidget(self.nav)
+        self.stack = QStackedWidget()
+        body.addWidget(self.stack, 1)
+        outer.addLayout(body, 1)
+        for build in (self._display, self._hotkey, self._profile, self._pool, self._stats, self._meta,
+                      self._updates, self._about):
+            self.stack.addWidget(build())
+        self.nav.currentRowChanged.connect(self._go)
+        self.nav.setCurrentRow(0)
+        self.hide()
+
+    # ---------- open / close ----------
+    def open(self, page: str = "Display"):
+        self.setGeometry(self.parentWidget().rect())
+        self.nav.setCurrentRow(PAGES.index(page))
+        self._go(PAGES.index(page))
+        self.show()
+        self.raise_()
+        self.nav.setFocus()
+
+    def close_panel(self):
+        self.hide()
+        self.w.search.setFocus()
+
+    def keyPressEvent(self, e):
+        if e.key() == Qt.Key_Escape:
+            self.close_panel()
+        else:
+            super().keyPressEvent(e)
+
+    def _go(self, row: int):
+        self.stack.setCurrentIndex(row)
+        name = PAGES[row]
+        if name == "My stats":
+            self.refresh_stats()
+        elif name == "Profile":
+            self.refresh_profile()
+        elif name == "Hero pool":
+            self.refresh_pool()
+        elif name == "Meta data":
+            self.meta_label.setText(self.w.status.toolTip() or "")
+
+    # ---------- pages ----------
+    def _bind(self, lay: QVBoxLayout, action, hint: str):
+        c = QCheckBox(action.text())
+        c.setChecked(action.isChecked())
+        c.toggled.connect(action.setChecked)
+        action.toggled.connect(lambda on: (c.blockSignals(True), c.setChecked(on), c.blockSignals(False)))
+        lay.addWidget(c)
+        lay.addWidget(QLabel(hint, objectName="sub", wordWrap=True))
+        return c
+
+    def _display(self):
+        page, lay = _page("Display", "How the app sits on top of the game.")
+        w = self.w
+        self._bind(lay, w.overlay, "Keeps the window above the game, slightly see-through.")
+        self._bind(lay, w.compact, "Hides the hero portrait grid for a smaller window. Type names instead.")
+        self._bind(lay, w.mini_action, "A small bar with only the top 3 picks. Drag it anywhere, "
+                                       "double-click it to open the full app.")
+        self._bind(lay, w.only_pool, "Best picks show only heroes you starred (★) in Hero pool.")
+        lay.addStretch(1)
+        return page
+
+    def _hotkey(self):
+        page, lay = _page("Show/hide key", "One key brings the app up over the game and hides it again. "
+                                           "Pick a key the game and Steam don't use.")
+        self.key_box = QComboBox()
+        self.key_box.addItems(hotkey.CHOICES)
+        self.key_box.setCurrentText(self.w.hotkey_name)
+        self.key_box.currentTextChanged.connect(self.w.set_hotkey)
+        self.key_box.setFixedWidth(180)
+        lay.addWidget(self.key_box)
+        lay.addStretch(1)
+        return page
+
+    def _profile(self):
+        page, lay = _page("Profile", "Your rivalsdata.com profile: shown in the header.")
+        self.profile_label = QLabel(objectName="sub", wordWrap=True)
+        lay.addWidget(self.profile_label)
+        self.uid_edit = QLineEdit()
+        self.uid_edit.setPlaceholderText("Profile link or UID, e.g. https://rivalsdata.com/player/1385614776")
+        lay.addWidget(self.uid_edit)
+        row = QHBoxLayout()
+        for text, fn in (("Save", self._save_uid), ("Unlink", lambda: self._save_uid(clear=True)),
+                         ("Open in browser", self._open_profile)):
+            b = QPushButton(text)
+            b.clicked.connect(fn)
+            row.addWidget(b)
+        row.addStretch(1)
+        lay.addLayout(row)
+        lay.addStretch(1)
+        return page
+
+    def refresh_profile(self):
+        d = self.w.settings.data
+        self.uid_edit.setText(d.get("uid", ""))
+        self.profile_label.setText(self.w.profile_btn.text() if d.get("uid") else "No profile linked.")
+
+    def _save_uid(self, clear: bool = False):
+        msg = self.w.set_profile("" if clear else self.uid_edit.text())
+        self.profile_label.setText(msg)
+
+    def _open_profile(self):
+        uid = self.w.settings.data.get("uid")
+        if uid:
+            QDesktopServices.openUrl(QUrl(f"https://rivalsdata.com/player/{uid}"))
+
+    def _pool(self):
+        page, lay = _page(
+            "Hero pool",
+            "Heroes you play get a ★ and a boost. Right-click a portrait to add or remove one, or import them "
+            "from your rivalsdata profile:<br>1. <b>Open my profile</b> and wait for the page to load.<br>"
+            "2. Press <b>Ctrl+A</b>, then <b>Ctrl+C</b>.<br>3. Paste below with <b>Ctrl+V</b> and press "
+            "<b>Detect heroes</b>. Your W-L per hero is imported too.")
+        self.pool_label = QLabel(objectName="sub", wordWrap=True)
+        lay.addWidget(self.pool_label)
+        row = QHBoxLayout()
+        op = QPushButton("Open my profile")
+        op.clicked.connect(self._open_profile)
+        clear = QPushButton("Clear pool")
+        clear.clicked.connect(lambda: (self.w.apply_pool([], replace=True), self.refresh_pool()))
+        row.addWidget(op)
+        row.addWidget(clear)
+        row.addStretch(1)
+        lay.addLayout(row)
+        self.paste = PasteBox()
+        self.paste.setPlaceholderText("Paste the profile page here (Ctrl+V)")
+        self.paste.setFixedHeight(90)
+        lay.addWidget(self.paste)
+        det = QPushButton("Detect heroes", objectName="accent")
+        det.clicked.connect(self.detect)
+        lay.addWidget(det)
+        self.cands = QWidget()
+        self.cands_lay = QVBoxLayout(self.cands)
+        self.cands_lay.setContentsMargins(0, 0, 0, 0)
+        lay.addWidget(self.cands)
+        self.checks: list[tuple[QCheckBox, str]] = []
+        row = QHBoxLayout()
+        self.apply_btns = []
+        for label, replace in (("Replace my pool", True), ("Add to my pool", False)):
+            b = QPushButton(label)
+            b.clicked.connect(lambda _=False, r=replace: self._apply(r))
+            b.setEnabled(False)
+            row.addWidget(b)
+            self.apply_btns.append(b)
+        row.addStretch(1)
+        lay.addLayout(row)
+        lay.addStretch(1)
+        return page
+
+    def refresh_pool(self):
+        names = [self.w.by_slug[s]["name"] for s in self.w.settings.pool if s in self.w.by_slug]
+        self.pool_label.setText(f"<b>Your pool ({len(names)}):</b> {', '.join(names) or 'empty'}")
+
+    def detect(self):
+        while self.cands_lay.count():
+            self.cands_lay.takeAt(0).widget().deleteLater()
+        self.checks.clear()
+        cands = self.w.pool_candidates(self.paste.toPlainText(), self.paste.html)
+        if not cands:
+            self.cands_lay.addWidget(QLabel(
+                "No heroes found. Copy the whole page after it finishes loading and paste again.",
+                objectName="sub", wordWrap=True))
+        for i, (slug, why) in enumerate(cands):
+            c = QCheckBox(f"{self.w.by_slug[slug]['name']}  ·  {why}")
+            c.setChecked(i < 6 or "logged" in why)
+            self.cands_lay.addWidget(c)
+            self.checks.append((c, slug))
+        for b in self.apply_btns:
+            b.setEnabled(bool(cands))
+
+    def _apply(self, replace: bool):
+        self.w.apply_pool([s for c, s in self.checks if c.isChecked()], replace)
+        self.paste.clear()
+        self.paste.html = ""
+        self.refresh_pool()
+
+    def _stats(self):
+        page, lay = _page("My stats", "After a match, click the hero you played in Best picks, then Won or Lost. "
+                                      "After 3+ games on a hero, your record nudges its score.")
+        self.stats_label = QLabel(textFormat=Qt.RichText, wordWrap=True)
+        lay.addWidget(self.stats_label)
+        self.reset_btn = QPushButton("Reset stats")
+        self.reset_btn.clicked.connect(lambda: self.w.reset_stats() and self.refresh_stats())
+        lay.addWidget(self.reset_btn, 0, Qt.AlignLeft)
+        lay.addStretch(1)
+        return page
+
+    def refresh_stats(self):
+        w = self.w
+        s = w.history.summary()
+        total = s["wins"] + s["losses"]
+        pct = lambda a, b: f"{100 * a / (a + b):.0f}%" if a + b else "–"
+        name = lambda slug: w.by_slug.get(slug, {"name": slug})["name"]
+
+        def table(title, rows):
+            if not rows:
+                return ""
+            body = "".join(f"<tr><td>{k}</td><td>&nbsp;&nbsp;{a}W {b}L</td><td>&nbsp;&nbsp;{pct(a, b)}</td></tr>"
+                           for k, (a, b) in rows)
+            return f"<p><b>{title}</b></p><table cellpadding=2>{body}</table>"
+
+        prof = w.settings.data.get("profile_records", {})
+        combined = sorted(((name(k), v[1:]) for k, v in w._personal().items()), key=lambda kv: -sum(kv[1]))
+        html = [f"<p>Logged here: <b>{total}</b> matches · {s['wins']}W {s['losses']}L · "
+                f"{pct(s['wins'], s['losses'])}</p>"]
+        html.append(table("Per hero (profile + logged)", combined[:20]))
+        html.append(table("Against enemy comps", s["styles"][:10]))
+        if prof:
+            html.append(table("Imported from your rivalsdata profile",
+                              sorted(((name(k), v) for k, v in prof.items()), key=lambda kv: -sum(kv[1]))))
+        self.stats_label.setText("".join(html))
+        self.reset_btn.setEnabled(bool(total or prof))
+
+    def _meta(self):
+        page, lay = _page("Meta data", "Win, pick and ban rates come from rivalsdata.com and refresh every 12 hours. "
+                                       "If the site can't be reached, the last saved data is used.")
+        self.meta_label = QLabel(objectName="sub", wordWrap=True)
+        lay.addWidget(self.meta_label)
+        row = QHBoxLayout()
+        r = QPushButton("Refresh meta now")
+        r.clicked.connect(lambda: (self.w.refresh_meta(force=True), self.meta_label.setText("Updating…")))
+        f = QPushButton("Open data folder")
+        f.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.w.dir))))
+        row.addWidget(r)
+        row.addWidget(f)
+        row.addStretch(1)
+        lay.addLayout(row)
+        lay.addStretch(1)
+        return page
+
+    def _updates(self):
+        page, lay = _page("Updates", f"You have version {__version__} ({updater.BUILD_SHA[:7]}). When a new one is out, "
+                                     "an <b>⬆ Update</b> button appears in the header.")
+        self.update_label = QLabel(objectName="sub", wordWrap=True)
+        lay.addWidget(self.update_label)
+        b = QPushButton("Check for updates")
+        b.clicked.connect(lambda: (self.update_label.setText("Checking…"), self.w.check_updates(silent=False)))
+        lay.addWidget(b, 0, Qt.AlignLeft)
+        lay.addStretch(1)
+        return page
+
+    def _about(self):
+        page, lay = _page("About", "Rivals DPS Pick suggests heroes against the enemy comp from public meta stats. "
+                                   "Everything is typed or clicked by you: it never reads the game's memory, network "
+                                   "or screen.<br><br>Data: rivalsdata.com. Not affiliated with NetEase or Marvel.")
+        lay.addStretch(1)
+        return page
+
+    def show_update_result(self, text: str):
+        self.update_label.setText(text)
+        if not self.isVisible():
+            QMessageBox.information(self.w, "App updates", text)

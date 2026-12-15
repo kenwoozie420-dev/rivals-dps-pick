@@ -104,6 +104,9 @@ def heroes_in_html(page: str, heroes: list[dict]) -> list[str]:
         for k in (h["name"], h["slug"], h.get("wiki_name", "")):
             if _key(k):
                 keys[_key(k)] = h["slug"]
+    for k, slug in ICON_ALIASES.items():
+        if slug in {h["slug"] for h in heroes}:
+            keys.setdefault(k, slug)
     longest = sorted(keys, key=len, reverse=True)
     out: list[str] = []
     attrs = re.findall(r'(?:alt|title|src|href|aria-label)\s*=\s*"([^"]*)"', page, re.I)
@@ -124,10 +127,27 @@ def heroes_in_html(page: str, heroes: list[dict]) -> list[str]:
     return out
 
 
+# "Crosshairs" and "Heroes" also appear in the site's top menu, so only markers that come after the
+# Heroes card are used as its end.
+_SECTION_END = ("Played with", "Update Matches", "Filter by mode")
+# rivalsdata icon names (/assets/heroes/<name>.webp) that could differ from our slugs
+ICON_ALIASES = {"hulk": "bruce-banner", "deadpool": "dpspool"}
+
+
+def heroes_section(page: str) -> str:
+    """The profile's 'Heroes' card only: from the last 'Heroes' heading before 'Played with'.
+
+    Works for both the copied text and the copied HTML. The page also has 'Heroes' in the top menu,
+    the overview W-L, teammates' avatars and one hero icon per match, which must be left out.
+    """
+    end = next((i for i in (page.find(e) for e in _SECTION_END) if i >= 0), len(page))
+    start = page.rfind("Heroes", 0, end)
+    return page[start + len("Heroes"):end] if start >= 0 else ""
+
+
 def heroes_section_records(text: str) -> list[tuple[int, int]]:
-    """W-L pairs of the profile's Heroes list, in order (text between 'Heroes' and 'Played with')."""
-    m = re.search(r"\bHeroes\b(.*?)(?:Played with|Crosshairs|Update Matches|$)", text, re.S)
-    body = m.group(1) if m else ""
+    """W-L pairs of the profile's Heroes list, in order."""
+    body = heroes_section(text)
     return [(int(w), int(l)) for w, l in re.findall(r"(\d+)W\s*-\s*(\d+)L", body)]
 
 

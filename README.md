@@ -33,18 +33,17 @@
 | Mark heroes you play | Right-click a portrait (★). Starred heroes get a boost |
 | Back to the game | **Esc** (clears the search first) |
 | New match | **New match** button or **Ctrl+R** |
-| Mini overlay (top 3 only) | ⚙ → **Mini overlay**. Drag it anywhere, double-click to open the full app |
+| Mini overlay (top 3 only) | ⚙ → Display → **Mini overlay**. Drag it anywhere, double-click to open the full app |
 | Log a result | Click the hero you played (▶ played), then **Won** / **Lost** |
-| Fill your ★ pool from rivalsdata | ⚙ → **Import hero pool…**: open your profile in the browser, Ctrl+A, Ctrl+C, paste, **Detect** |
-| See or reset your record | ⚙ → **My stats…** (per hero and per enemy comp type, **Reset stats** button) |
+| Fill your ★ pool from rivalsdata | ⚙ → **Hero pool**: open your profile in the browser, Ctrl+A, Ctrl+C, paste, **Detect** |
+| See or reset your record | ⚙ → **My stats** (per hero and per enemy comp type, **Reset stats** button) |
 
 Short names work when typing: `sl` Star-Lord, `ws` Winter Soldier, `cnd` Cloak & Dagger,
 `hulk`, `doc`, `jeff`, `pool`.
 
-The **⚙** menu has: Overlay on top (default on, slightly see-through), Compact (hides the portrait
-grid for a small window), Only suggest my ★ heroes, Show/hide key (Insert, Home, End, Page Up/Down,
-Pause, Scroll Lock or F6–F11), Refresh meta, Check for app updates, change
-profile, open the data folder.
+**⚙ Settings** opens a full screen over the app, with categories on the left: Display (overlay on top,
+compact, mini overlay, only ★ heroes), Show/hide key, Profile, Hero pool (import from your rivalsdata
+profile with W-L per hero), My stats (with Reset), Meta data, Updates, About. **Esc** or **← Back** closes it.
 
 **Recent changes**: under the comp line you see the last 3 swaps (e.g. `Enemy: Hela → Iron Man`),
 and picks that entered the top 3 after a swap get a **NEW** badge.
