@@ -56,3 +56,30 @@ def test_heroes_in_text_order_without_counts():
     from rivals_pick.profile import heroes_in_text
     got = heroes_in_text("Most played: Hela, Magik, Star-Lord. Hela again", _heroes())
     assert [s for s, _ in got] == ["hela", "magik", "star-lord"]
+
+
+PASTED = """Heroes
+KDAWR
+* 11.7419.3 / 5.0 / 4.0
+100% WR3W - 0L
+* 6.5119.7 / 4.3 / 1.3
+67% WR2W - 1L
+* 1.251.0 / 4.0 / 4.0
+0% WR0W - 1L
+Played with
+* pennysud 15 Games
+80% WR12W - 3L
+"""
+
+
+def test_heroes_section_records():
+    from rivals_pick.profile import heroes_section_records
+    assert heroes_section_records(PASTED) == [(3, 0), (2, 1), (0, 1)]
+
+
+def test_heroes_in_html_from_icons():
+    from rivals_pick.profile import heroes_in_html
+    page = ('<a href="/heroes/storm/stats"><img src="https://cdn.x/heroes/storm.png"></a>'
+            '<img alt="Star-Lord"><img src="/img/hero_the_thing_icon.webp"><img src="/x/logo.png">'
+            '<img title="Cloak &amp; Dagger">')
+    assert heroes_in_html(page, _heroes()) == ["storm", "star-lord", "the-thing", "cloak-dagger"]

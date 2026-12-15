@@ -212,6 +212,19 @@ SLOT = 42
 TILE_SMALL = 50
 
 
+class PasteBox(QPlainTextEdit):
+    """Plain text box that also keeps the HTML of what was pasted (hero icons only exist there)."""
+
+    def __init__(self):
+        super().__init__()
+        self.html = ""
+
+    def insertFromMimeData(self, source):
+        if source.hasHtml():
+            self.html += source.html()
+        super().insertFromMimeData(source)
+
+
 class MiniOverlay(QWidget):
     """Small frameless strip with the top 3 picks. Drag it anywhere; double-click opens the app."""
     open_main = Signal()
@@ -1109,10 +1122,21 @@ class Window(QMainWindow):
         self.settings.toggle_pool(slug)
         self.redraw()
 
-    def pool_candidates(self, text: str) -> list[tuple[str, str]]:
-        """(slug, reason) from pasted profile text, then heroes you logged 3+ games on."""
-        out = [(slug, f"{n} matches on profile" if n else "on profile")
-               for slug, n in profile.heroes_in_text(text, self.heroes)] if text.strip() else []
+    def pool_candidates(self, text: str, page_html: str = "") -> list[tuple[str, str]]:
+        """(slug, reason) from the pasted profile (icons in its HTML, else names in its text),
+        then heroes you logged 3+ games on."""
+        out: list[tuple[str, str]] = []
+        icons = profile.heroes_in_html(page_html, self.heroes) if page_html else []
+        if icons:
+            recs = profile.heroes_section_records(text)
+            if len(recs) == len(icons):
+                pairs = sorted(zip(icons, recs), key=lambda p: -(p[1][0] + p[1][1]))
+                out = [(s, f"{w}W {l}L on profile") for s, (w, l) in pairs]
+            else:
+                out = [(s, "on profile") for s in icons]
+        elif text.strip():
+            out = [(slug, f"{n} matches on profile" if n else "on profile")
+                   for slug, n in profile.heroes_in_text(text, self.heroes)]
         seen = {s for s, _ in out}
         for slug, (w, l) in self.history.summary()["heroes"]:
             if slug not in seen and slug in self.by_slug and w + l >= 3:
@@ -1142,7 +1166,7 @@ class Window(QMainWindow):
             op = QPushButton("Open my profile")
             op.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(f"https://rivalsdata.com/player/{uid}")))
             lay.addWidget(op)
-        box = QPlainTextEdit()
+        box = PasteBox()
         box.setPlaceholderText("Paste the profile page here (Ctrl+V)")
         lay.addWidget(box, 1)
         det = QPushButton("Detect heroes")
@@ -1157,9 +1181,11 @@ class Window(QMainWindow):
             while ll.count():
                 ll.takeAt(0).widget().deleteLater()
             checks.clear()
-            cands = self.pool_candidates(box.toPlainText())
+            cands = self.pool_candidates(box.toPlainText(), box.html)
             if not cands:
-                ll.addWidget(QLabel("No heroes found. Copy the whole page after it finishes loading."))
+                ll.addWidget(QLabel("No heroes found. Copy the whole page after it finishes loading, "
+                                    "or right-click a hero icon on the page, Copy image address, and send it "
+                                    "to the developer.", wordWrap=True))
             for i, (slug, why) in enumerate(cands):
                 c = QCheckBox(f"{self.by_slug[slug]['name']}  ·  {why}")
                 c.setChecked(i < 6 or "logged" in why)

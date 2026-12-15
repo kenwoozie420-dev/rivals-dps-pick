@@ -246,3 +246,10 @@ def test_pool_import_from_text_and_history(window):
     assert [s for s, _ in cands] == ["hela", "magik", "psylocke"]
     w.apply_pool([s for s, _ in cands], replace=True)
     assert w.settings.pool == ["hela", "magik", "psylocke"]
+
+
+def test_pool_import_from_icons_with_records(window):
+    from tests.test_profile import PASTED
+    page = '<img alt="Magik"><img alt="Hela"><img alt="Storm">'
+    cands = window.pool_candidates(PASTED, page)
+    assert cands[:3] == [("magik", "3W 0L on profile"), ("hela", "2W 1L on profile"), ("storm", "0W 1L on profile")]

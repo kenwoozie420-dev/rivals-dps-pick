@@ -90,6 +90,47 @@ def heroes_in_text(text: str, heroes: list[dict], limit: int = 12) -> list[tuple
     return [(slug, n) for slug, (_, n) in order[:limit]]
 
 
+def _key(x: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", x.lower())
+
+
+def heroes_in_html(page: str, heroes: list[dict]) -> list[str]:
+    """Heroes shown as icons in copied HTML, in page order, using img alt/title/src and link hrefs.
+
+    Names and slugs are matched loosely ("star-lord", "Star_Lord", "starlord.png").
+    """
+    keys = {}
+    for h in heroes:
+        for k in (h["name"], h["slug"], h.get("wiki_name", "")):
+            if _key(k):
+                keys[_key(k)] = h["slug"]
+    longest = sorted(keys, key=len, reverse=True)
+    out: list[str] = []
+    attrs = re.findall(r'(?:alt|title|src|href|aria-label)\s*=\s*"([^"]*)"', page, re.I)
+    for a in attrs:
+        a = html.unescape(a)
+        parts = [a] + re.split(r"[/?#=&]", a)  # whole value and URL path pieces
+        hit = None
+        for part in parts:
+            k = _key(re.sub(r"\.(png|webp|jpe?g|svg|avif)$", "", part, flags=re.I))
+            if k in keys:
+                hit = keys[k]
+                break
+        if hit is None:  # e.g. "storm-portrait", "hero_storm_icon"
+            k = _key(a.rsplit("/", 1)[-1])
+            hit = next((keys[x] for x in longest if len(x) >= 4 and x in k), None)
+        if hit and hit not in out:
+            out.append(hit)
+    return out
+
+
+def heroes_section_records(text: str) -> list[tuple[int, int]]:
+    """W-L pairs of the profile's Heroes list, in order (text between 'Heroes' and 'Played with')."""
+    m = re.search(r"\bHeroes\b(.*?)(?:Played with|Crosshairs|Update Matches|$)", text, re.S)
+    body = m.group(1) if m else ""
+    return [(int(w), int(l)) for w, l in re.findall(r"(\d+)W\s*-\s*(\d+)L", body)]
+
+
 class Settings:
     """Small JSON settings file: profile UID, cached profile, hero pool."""
 
