@@ -18,11 +18,12 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QFrame, QG
 from . import __version__, data_store, engine, portraits, profile, scraper
 
 STEPS = [  # key, title, color, max heroes
-    ("ban", "Bans", "#ff4d5e", 8),
+    ("ban", "Bans", "#ff4d5e", 6),  # 3 per team
     ("ally", "Your team", "#3d8bfd", 5),
     ("enemy", "Enemy team", "#ff9f1c", 6),
 ]
 STEP = {k: (t, c, n) for k, t, c, n in STEPS}
+NEXT_STEP = {"ban": "ally", "ally": "enemy"}  # auto-advance when a step is full
 ROLE_COLORS = {"vanguard": "#4c7dff", "duelist": "#ff5c6c", "strategist": "#2ecc9a"}
 ROLE_TITLES = {"vanguard": "Vanguard", "duelist": "Duelist", "strategist": "Strategist"}
 TIER_COLORS = {"S+": "#ff9f1c", "S": "#ffd23f", "A": "#7bd389", "B": "#4cc9f0", "C": "#a0a4ab", "D": "#6c7078"}
@@ -250,9 +251,12 @@ class Window(QMainWindow):
         self.profile_btn.setCursor(Qt.PointingHandCursor)
         self.profile_btn.clicked.connect(self.ask_profile)
         head.addWidget(self.profile_btn)
-        top = QCheckBox("Always on top")
-        top.toggled.connect(self._on_top)
-        head.addWidget(top)
+        self.overlay = QCheckBox("Overlay  (F12)")
+        self.overlay.setToolTip("Keep the window on top of the game and slightly see-through.\n"
+                                "F12 shows/hides it from inside the game (borderless or windowed mode).")
+        self.overlay.setChecked(self.settings.data.get("overlay", True))
+        self.overlay.toggled.connect(self._on_top)
+        head.addWidget(self.overlay)
         b = QPushButton("Update meta")
         b.clicked.connect(lambda: self.refresh_meta(force=True))
         head.addWidget(b)
@@ -322,7 +326,8 @@ class Window(QMainWindow):
         tl.setSpacing(6)
         self.slot_rows: dict[str, QHBoxLayout] = {}
         for key, title, color, _n in STEPS:
-            tl.addWidget(QLabel(f"<span style='color:{color};font-weight:600'>{title}</span>"))
+            extra = " <span style='color:#6c7078'>(3 + 3)</span>" if key == "ban" else ""
+            tl.addWidget(QLabel(f"<span style='color:{color};font-weight:600'>{title}</span>{extra}"))
             row = QHBoxLayout()
             row.setSpacing(4)
             row.setAlignment(Qt.AlignLeft)
@@ -365,7 +370,7 @@ class Window(QMainWindow):
         rl.addStretch()
         side.addWidget(res, 1)
 
-        foot = QLabel("Manual input only: this app does not read the game.   Meta: rivalsdata.com   ·   Portraits: "
+        foot = QLabel("F12: show/hide   ·   Manual input only: this app does not read the game.   Meta: rivalsdata.com   ·   Portraits: "
                       "Marvel Rivals wiki   ·   Not affiliated with NetEase or Marvel.", objectName="muted")
         foot.setStyleSheet("font-size: 11px;")
         outer.addWidget(foot)
@@ -405,9 +410,22 @@ class Window(QMainWindow):
         self.suggest_role = key
         self.update_results()
 
-    def _on_top(self, on: bool):
+    def _on_top(self, on: bool, show: bool = True):
+        self.settings.data["overlay"] = on
+        self.settings.save()
         self.setWindowFlag(Qt.WindowStaysOnTopHint, on)
-        self.show()
+        self.setWindowOpacity(0.94 if on else 1.0)
+        if show:
+            self.show()
+
+    def toggle_visible(self):
+        """F12: hide if showing, otherwise bring the window up on top of the game."""
+        if self.isVisible() and not self.isMinimized():
+            self.hide()
+        else:
+            self.showNormal()
+            self.raise_()
+            self.activateWindow()
 
     def set_step(self, key: str):
         self.step = key
@@ -432,8 +450,8 @@ class Window(QMainWindow):
             if len(current) >= STEP[self.step][2]:
                 current.pop(0)
             current.append(slug)
-            if self.step == "ally" and len(current) == STEP["ally"][2]:
-                self.step = "enemy"
+            if len(current) == STEP[self.step][2] and self.step in NEXT_STEP:
+                self.step = NEXT_STEP[self.step]
         self.redraw()
 
     def remove(self, key: str, slug: str):
@@ -452,7 +470,7 @@ class Window(QMainWindow):
         for i, (key, title, color, n) in enumerate(STEPS, 1):
             b = self.step_buttons[key]
             count = len(self.picks[key])
-            b.setText(f"{i}.  {title}      {count}" + (f" / {n}" if key != "ban" else ""))
+            b.setText(f"{i}.  {title}      {count} / {n}")
             if key == self.step:
                 b.setStyleSheet(f"background:{color}; color:#0f1115; border-color:{color}; font-weight:700;")
             else:
@@ -469,8 +487,10 @@ class Window(QMainWindow):
                 w = row.takeAt(0).widget()
                 if w:
                     w.deleteLater()
-            n = max(STEP[key][2] if key != "ban" else 4, len(self.picks[key]))
+            n = max(STEP[key][2], len(self.picks[key]))
             for i in range(n):
+                if key == "ban" and i == 3:
+                    row.addSpacing(14)  # 3 bans per team
                 btn = QToolButton()
                 btn.setIconSize(QSize(46, 46))
                 btn.setFixedSize(52, 52)
@@ -606,8 +626,15 @@ def main():
     app = QApplication(sys.argv)
     app.setStyleSheet(QSS)
     w = Window()
+    w._on_top(w.overlay.isChecked(), show=False)
     w.show()
-    sys.exit(app.exec())
+    from .hotkey import GlobalHotkey
+    hk = GlobalHotkey(app, int(w.winId()), "F12", w.toggle_visible)
+    if sys.platform.startswith("win") and not hk.ok:
+        w.overlay.setText("Overlay  (F12 is taken by another app)")
+    code = app.exec()
+    hk.unregister()
+    sys.exit(code)
 
 
 if __name__ == "__main__":

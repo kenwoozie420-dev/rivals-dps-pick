@@ -1,6 +1,6 @@
 # Rivals DPS Pick
 
-A small Windows app for Marvel Rivals. Enter the draft in order (**1. Bans**, **2. Your team**,
+A small Windows app for Marvel Rivals. Enter the draft in order (**1. Bans**, 3 per team, **2. Your team**,
 **3. Enemy team**) by clicking hero portraits, and it suggests the best DPS (or tank / support)
 picks for that match.
 
@@ -10,6 +10,14 @@ The in-game hero icons ship inside the app (sourced from the Marvel Rivals fando
 own image, drop `<slug>.png` (for example `spider-man.png`) in `%APPDATA%\\RivalsDPSPick\\portraits`;
 it always wins. Heroes released after this build are downloaded from the wiki on first run, and show
 as a colored tile with initials until then.
+
+## Overlay (F12)
+
+Press **F12** anywhere, including in game, to show or hide the window. With **Overlay** ticked
+(the default) the window stays on top of the game and is slightly see-through. Run the game in
+**Borderless** or **Windowed** display mode; in exclusive Fullscreen, Windows can't draw another
+window over the game. The app is a separate window: it doesn't hook into or draw inside the game.
+F12 is also Steam's default screenshot key; if that bothers you, change Steam's key.
 
 ## Your profile and hero pool
 

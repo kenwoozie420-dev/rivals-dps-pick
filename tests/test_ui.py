@@ -60,3 +60,25 @@ def test_pool_star_and_profile(window, monkeypatch):
     assert w.profile_btn.text() == "tester  ·  Gold 2  ·  55% WR"
     w._profile_ready({}, "URLError")  # offline later: keeps the saved profile
     assert w.profile_btn.text().startswith("tester")
+
+
+def test_bans_cap_at_six_then_advance(window):
+    w = window
+    for s in ["hela", "gambit", "phoenix", "devil-dinosaur", "psylocke", "emma-frost"]:
+        w.toggle(s)
+    assert len(w.picks["ban"]) == 6 and w.step == "ally"
+    w.set_step("ban")
+    w.toggle("star-lord")  # a 7th ban replaces the oldest
+    assert len(w.picks["ban"]) == 6 and "hela" not in w.picks["ban"]
+
+
+def test_toggle_visible_and_hotkey_noop_off_windows(window):
+    from rivals_pick.hotkey import GlobalHotkey
+    w = window
+    w.show()
+    w.toggle_visible()
+    assert not w.isVisible()
+    w.toggle_visible()
+    assert w.isVisible()
+    hk = GlobalHotkey(QtWidgets.QApplication.instance(), int(w.winId()), "F12", w.toggle_visible)
+    hk.unregister()
