@@ -235,10 +235,18 @@ class MiniOverlay(QWidget):
         main = QHBoxLayout(self.box)
         main.setContentsMargins(8, 6, 10, 6)
         main.setSpacing(12)
+        left = QVBoxLayout()
+        left.setSpacing(3)
         self.teams = QGridLayout()
         self.teams.setHorizontalSpacing(3)
         self.teams.setVerticalSpacing(3)
-        main.addLayout(self.teams)
+        left.addLayout(self.teams)
+        self.status = QLabel()
+        self.status.setStyleSheet("color:#8a8f98;font-size:9px;")
+        self.status.setMaximumWidth(240)
+        self.status.setWordWrap(True)
+        left.addWidget(self.status)
+        main.addLayout(left)
         self.row = QVBoxLayout()
         self.row.setSpacing(2)
         main.addLayout(self.row)
@@ -1145,6 +1153,14 @@ class Window(QMainWindow):
 
     def _draw_tab_status(self):
         self.tab_label.setText(self.tab_status_text())
+        if self.settings.data.get("tab_read"):
+            st = self.tab_watcher.status
+            r = self.last_reading
+            if r is not None and r.unknown:
+                st += f"  ·  {r.unknown} not learned (open the app: ⚙ → Tab scoreboard)"
+            self.mini.status.setText(st)
+        else:
+            self.mini.status.setText("Tab reading is off (⚙ → Tab scoreboard)")
 
     def scoreboard_layout(self) -> scoreboard.Layout | None:
         return (scoreboard.Layout.load(self.dir / "scoreboard_layout.json")
