@@ -193,7 +193,8 @@ class SettingsPanel(QFrame):
         lay.addWidget(QLabel("<b>Teach it the portraits</b>", textFormat=Qt.RichText))
         lay.addWidget(QLabel(
             "The scoreboard uses different art than the app, so it learns from you: "
-            "hold Tab in a match, come back here and pick the hero next to each portrait it doesn't know. "
+            "hold Tab in a match, come back here and pick the hero next to each portrait it doesn't know "
+            "(yellow = a guess, check it). Dead heroes with a countdown are recognised too. "
             "Once per hero is enough.", objectName="sub", wordWrap=True))
         self.teach_box = QWidget()
         self.teach_grid = QGridLayout(self.teach_box)
@@ -253,7 +254,11 @@ class SettingsPanel(QFrame):
             box.addItem("Hidden (?)", HIDDEN)
             for h in heroes:
                 box.addItem(h["name"], h["slug"])
-            box.setCurrentIndex(max(0, box.findData(slot.slug)) if slot.slug else 0)
+            guess = slot.slug or self.w.matcher.guess(slot.sig)
+            box.setCurrentIndex(max(0, box.findData(guess)) if guess else 0)
+            if guess and not slot.slug:
+                box.setToolTip("A guess from the app's icons: check it before saving")
+                box.setStyleSheet("color:#ffd23f;")
             self.teach_grid.addWidget(pic, slot.index + 1, col)
             self.teach_grid.addWidget(box, slot.index + 1, col + 1)
             self.teach_combos.append(box)

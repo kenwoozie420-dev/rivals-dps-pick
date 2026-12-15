@@ -90,3 +90,24 @@ def test_save_capture_keeps_last_five(tmp_path):
         p.rename(tmp_path / f"tab-{i:02d}.png")
     scoreboard.save_capture(tmp_path, img)
     assert len(list(tmp_path.glob("tab-*.png"))) == 5
+
+
+def test_dead_hero_with_countdown_still_matches():
+    from PySide6.QtGui import QFont
+    from PySide6.QtCore import Qt
+    m = scoreboard.Matcher([], LAYOUT.hidden)
+    alive = _scene(1728, 1080)
+    for slot, slug in zip(scoreboard.read(alive, LAYOUT, m).slots, ALLY + ENEMY):
+        m.learn(slug, slot.sig)
+    dead = _scene(1728, 1080)
+    p = QPainter(dead)
+    r = scoreboard.to_pixels(dead, LAYOUT.enemies[2])
+    p.fillRect(r, QColor(0, 0, 0, 110))           # greyed out
+    f = QFont()
+    f.setPixelSize(int(r.height() * 0.55))
+    f.setBold(True)
+    p.setFont(f)
+    p.setPen(QColor("white"))
+    p.drawText(r, Qt.AlignHCenter | Qt.AlignTop, "12")  # respawn countdown
+    p.end()
+    assert scoreboard.read(dead, LAYOUT, m).enemies == ENEMY

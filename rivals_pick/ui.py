@@ -1047,6 +1047,7 @@ class Window(QMainWindow):
             layout = self.scoreboard_layout()
             self._matcher = scoreboard.Matcher(scoreboard.Matcher.load_refs(self.dir / "scoreboard_refs.json"),
                                                layout.hidden if layout else None)
+            self._matcher.set_icons({s: p.toImage() for s, p in self.images.items()})
         return self._matcher
 
     capture_blank = False

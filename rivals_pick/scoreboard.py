@@ -29,10 +29,13 @@ HOLD_MS = 350          # wait this long after Tab goes down so the scoreboard ha
 REPEAT_MS = 2000       # while Tab stays held, read again this often
 GAME_TITLES = ("marvel rivals", "marvel-win64", "marvelrivals")
 SIG = 12               # portraits are compared at SIG x SIG pixels (12x12 RGB)
-MAX_DIST = 6.0         # mean per-channel difference above which a slot counts as "not sure"
-SAME_DIST = 2.0        # closer than this to a known look: nothing new to learn
-HIDDEN_DIST = 18.0     # this close to the "?" silhouette: enemy hero not shown yet
-MIN_DETAIL = 15.0      # a slot this flat (std dev of its pixels) is empty, not a portrait
+# Distances are on the normalised signature. Measured on real 1728x1080 scoreboards: the same hero
+# (alive, dead with a countdown, with or without ACE) stays under 0.22; two different heroes are 0.44+.
+MAX_DIST = 0.32        # above this a slot counts as "not sure"
+SAME_DIST = 0.06       # closer than this to a known look: nothing new to learn
+HIDDEN_DIST = 0.5      # this close to the "?" silhouette: enemy hero not shown yet (real portraits: 0.79+)
+MIN_DETAIL = 6.0       # a slot this flat is empty, not a portrait
+ICON_CROP = (0.2, 0.0, 0.75)  # x, y, size of the scoreboard's view inside the app's own portrait icons
 
 
 @dataclass
@@ -41,14 +44,13 @@ class Layout:
 
     Positions are in screen-height units, x measured from the screen's center: the scoreboard scales
     with the screen height and stays centered, so one layout fits 16:9, 16:10 and so on.
-    Each rect is (x, y, w, h) of one portrait, trimmed to its lower-right part so the level number
-    and "ACE" badge drawn over the top-left corner don't change how it looks.
+    Each rect is (x, y, w, h) of one whole portrait.
     """
     allies: list[tuple[float, float, float, float]]
     enemies: list[tuple[float, float, float, float]]
     me_probe: tuple[float, float, float, float] | None = None  # in row 1; the yellow badge marks your row
     row_pitch: float = 0.0
-    hidden: list[int] | None = None  # signature of a "?" slot (enemy hero not shown yet)
+    hidden: list[float] | None = None  # signature of a "?" slot (enemy hero not shown yet)
 
     @classmethod
     def load(cls, path: Path) -> "Layout | None":
@@ -65,18 +67,45 @@ class Layout:
                                     "row_pitch": self.row_pitch, "hidden": self.hidden}), encoding="utf-8")
 
 
-def signature(img: QImage) -> list[int]:
+def _mask(x: int, y: int) -> bool:
+    """Cells of the SIG x SIG grid that are compared. Left out: the middle, where the respawn countdown
+    of a dead hero is drawn, and the top-left corner, where the "ACE" badge goes."""
+    cx, cy = (x + 0.5) / SIG, (y + 0.5) / SIG
+    if 0.25 < cx < 0.72 and 0.15 < cy < 0.8:
+        return False
+    return not (cx < 0.35 and cy < 0.35)
+
+
+CELLS = [(x, y) for y in range(SIG) for x in range(SIG) if _mask(x, y)]
+
+
+def signature(img: QImage) -> list[float]:
+    """Colors of the portrait's edge cells, with brightness and contrast evened out.
+
+    Dead heroes are drawn darker and greyer with a number on top: the number sits in the masked middle,
+    and the normalisation makes a darker portrait look the same as a bright one.
+    """
     small = img.convertToFormat(QImage.Format_RGB888).scaled(SIG, SIG, Qt.IgnoreAspectRatio,
                                                              Qt.SmoothTransformation)
-    out = []
-    for y in range(SIG):
-        for x in range(SIG):
-            c = small.pixelColor(x, y)
-            out += (c.red(), c.green(), c.blue())
-    return out
+    px = [small.pixelColor(x, y) for x, y in CELLS]
+    rgb = [(c.red(), c.green(), c.blue()) for c in px]
+    n = len(rgb)
+    means = [sum(c[k] for c in rgb) / n for k in range(3)]
+    lum = [sum(c) / 3 for c in rgb]
+    lm = sum(lum) / n
+    sd = (sum((v - lm) ** 2 for v in lum) / n) ** 0.5 + 1e-6
+    return [round((c[k] - means[k]) / sd, 3) for c in rgb for k in range(3)]
 
 
-def distance(a: list[int], b: list[int]) -> float:
+def detail(img: QImage) -> float:
+    """Spread of brightness in a slot: an empty slot is nearly flat."""
+    small = img.convertToFormat(QImage.Format_RGB888).scaled(8, 8)
+    lum = [small.pixelColor(x, y).value() for y in range(8) for x in range(8)]
+    m = sum(lum) / len(lum)
+    return (sum((v - m) ** 2 for v in lum) / len(lum)) ** 0.5
+
+
+def distance(a: list[float], b: list[float]) -> float:
     return sum(abs(x - y) for x, y in zip(a, b)) / len(a)
 
 
@@ -90,15 +119,12 @@ class Matcher:
     app learns them from your own Tab screenshots: one confirmation per hero is enough.
     """
 
-    def __init__(self, refs: list[tuple[str, list[int]]], hidden: list[int] | None = None):
+    def __init__(self, refs: list[tuple[str, list[float]]], hidden: list[float] | None = None):
         self.refs = list(refs)
         self.hidden = hidden
 
-    def match(self, sig: list[int], exclude: set[str] = frozenset()) -> tuple[str | None, float]:
+    def match(self, sig: list[float], exclude: set[str] = frozenset()) -> tuple[str | None, float]:
         """(slug, distance); slug is HIDDEN for a "?" slot and None when unsure."""
-        mean = sum(sig) / len(sig)
-        if (sum((v - mean) ** 2 for v in sig) / len(sig)) ** 0.5 < MIN_DETAIL:
-            return None, float("inf")
         if self.hidden and distance(sig, self.hidden) <= HIDDEN_DIST:
             return HIDDEN, 0.0
         best, best_d = None, float("inf")
@@ -110,7 +136,24 @@ class Matcher:
                 best, best_d = slug, d
         return (best if best_d <= MAX_DIST else None), best_d
 
-    def learn(self, slug: str, sig: list[int]) -> bool:
+    def guess(self, sig: list[float]) -> str | None:
+        """Best-effort suggestion from the app's own icons, only to pre-fill the teach list."""
+        if not getattr(self, "icon_refs", None):
+            return None
+        d, slug = min((distance(sig, r), s) for s, r in self.icon_refs.items())
+        return slug if d < 0.8 else None
+
+    def set_icons(self, icons: dict[str, QImage]):
+        x, y, size = ICON_CROP
+        self.icon_refs = {}
+        for slug, img in icons.items():
+            if img.isNull():
+                continue
+            W = img.width()
+            self.icon_refs[slug] = signature(img.copy(QRect(round(x * W), round(y * W), round(size * W),
+                                                            round(size * W))))
+
+    def learn(self, slug: str, sig: list[float]) -> bool:
         """Remember this look of a hero. Returns False when an almost identical one is already known."""
         if any(s == slug and distance(sig, r) <= SAME_DIST for s, r in self.refs):
             return False
@@ -121,7 +164,7 @@ class Matcher:
         path.write_text(json.dumps({"refs": [{"slug": s, "sig": r} for s, r in self.refs]}), encoding="utf-8")
 
     @staticmethod
-    def load_refs(path: Path) -> list[tuple[str, list[int]]]:
+    def load_refs(path: Path) -> list[tuple[str, list[float]]]:
         try:
             return [(r["slug"], r["sig"]) for r in json.loads(path.read_text(encoding="utf-8"))["refs"]]
         except (OSError, ValueError, KeyError, TypeError):
@@ -155,7 +198,7 @@ class Slot:
     side: str            # "ally" or "enemy"
     index: int           # row 0-5
     image: QImage        # the cropped portrait, for teaching
-    sig: list[int]
+    sig: list[float]
     slug: str | None     # hero, HIDDEN, or None when unsure
 
 
@@ -192,7 +235,7 @@ def read(img: QImage, layout: Layout, matcher: Matcher) -> Reading:
         for i, r in enumerate(rects):
             part = crop(img, r)
             sig = signature(part)
-            slug, _ = matcher.match(sig, exclude=set(teams[side]))
+            slug = matcher.match(sig, exclude=set(teams[side]))[0] if detail(part) >= MIN_DETAIL else None
             slots.append(Slot(side, i, part, sig, slug))
             if slug in (None, HIDDEN):
                 continue
