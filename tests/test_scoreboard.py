@@ -91,6 +91,15 @@ def test_tab_watcher_fires_only_when_held_in_game():
     assert len(shots) == 3
     w.feed(False, 6.0)
     assert len(shots) == 3
+    # Alt+Tab never takes a screenshot, even when Alt is let go first
+    w.feed(True, 7.0, alt=True)
+    w.feed(True, 7.5, alt=False)
+    w.feed(True, 9.9)
+    assert len(shots) == 3 and "ignored" in w.status
+    w.feed(False, 10.0)
+    w.feed(True, 11.0)
+    w.feed(True, 11.4)
+    assert len(shots) == 4
 
 
 def test_save_capture_keeps_last_five(tmp_path):

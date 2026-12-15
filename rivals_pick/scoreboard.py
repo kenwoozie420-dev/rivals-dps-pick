@@ -25,6 +25,7 @@ from PySide6.QtCore import QObject, QRect, Qt, QTimer
 from PySide6.QtGui import QGuiApplication, QImage
 
 VK_TAB = 0x09
+MODIFIER_VKS = (0x12, 0x11, 0x5B, 0x5C)  # Alt, Ctrl, left/right Windows key
 POLL_MS = 50
 HOLD_MS = 350          # wait this long after Tab goes down so the scoreboard has appeared
 REPEAT_MS = 2000       # while Tab stays held, read again this often
@@ -425,6 +426,7 @@ class TabWatcher(QObject):
         self.status = "Tab not pressed in a match yet"
         self.down_since: float | None = None
         self.pending = False
+        self.combo = False
         self.last_shot = float("-inf")
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._poll)
@@ -450,8 +452,14 @@ class TabWatcher(QObject):
         tapped = bool(state & 1)  # went down since the last check, even if already released
         if (pressed or tapped) and self.down_since is None:
             self.down_since = now
-            self.pending = True
-            self.status = time.strftime("%H:%M:%S") + "  Tab pressed"
+            self.combo = self._modifier_held()  # Alt+Tab, Ctrl+Tab, Win+Tab: not the scoreboard
+            self.pending = not self.combo
+            self.status = time.strftime("%H:%M:%S") + ("  Alt/Ctrl/Win+Tab: ignored" if self.combo else "  Tab pressed")
+        if self.combo:
+            if not pressed:
+                self.down_since = None
+                self.combo = False
+            return
         if self.down_since is None:
             return
         held = (now - self.down_since) * 1000
@@ -464,7 +472,15 @@ class TabWatcher(QObject):
         if not pressed and not self.pending:
             self.down_since = None
 
+    def _modifier_held(self) -> bool:
+        if not self._state:
+            return False
+        return any(self._state(vk) & 0x8000 for vk in MODIFIER_VKS)
+
     def _shoot(self):
+        if self._modifier_held():
+            self.status = time.strftime("%H:%M:%S") + "  Alt/Ctrl/Win+Tab: ignored"
+            return
         if self.in_game():
             self.status = time.strftime("%H:%M:%S") + "  Tab in the game: screenshot taken"
             self.on_capture(self.grab())
@@ -477,9 +493,9 @@ class TabWatcher(QObject):
             self.status = (time.strftime("%H:%M:%S") + f"  Tab pressed, but the window in front isn't the game: "
                            f"\"{title or '?'}\" ({exe or '?'})")
 
-    def feed(self, pressed: bool, now: float):
+    def feed(self, pressed: bool, now: float, alt: bool = False):
         """Drive the watcher by hand (tests)."""
-        self._state = lambda _vk: 0x8000 if pressed else 0
+        self._state = lambda vk: 0x8000 if (pressed if vk == VK_TAB else alt and vk == 0x12) else 0
         self._poll(now)
 
 
