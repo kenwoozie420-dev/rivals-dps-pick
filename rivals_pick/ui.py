@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QFrame, QG
                                QWidget)
 
 from .settings_panel import SettingsPanel
-from . import __version__, data_store, engine, history, hotkey, portraits, profile, scraper, updater
+from . import __version__, data_store, engine, history, hotkey, portraits, profile, scoreboard, scraper, updater
 
 STEPS = [  # key, title, color, max heroes
     ("ban", "Bans", "#ff4d5e", 6),  # 3 per team
@@ -308,7 +308,10 @@ class Window(QMainWindow):
             if local:
                 self._load_image(h["slug"], str(local))
         self._build()
+        self.tab_watcher = scoreboard.TabWatcher(self.on_scoreboard, self)
+        self._matcher: scoreboard.Matcher | None = None
         self.settings_panel = SettingsPanel(self, self.centralWidget())
+        self.set_tab_read(self.settings.data.get("tab_read", False), save=False)
         QShortcut(QKeySequence("Ctrl+R"), self, activated=self.new_match)
         self.refresh_meta(force=False)
         self._show_profile(self.settings.data.get("profile"))
@@ -1023,6 +1026,56 @@ class Window(QMainWindow):
         self.new_match()
         self.hint.setText(f"<span style='color:#2ecc9a;font-weight:600'>Saved: {'win' if won else 'loss'} "
                           f"({name}).</span> New match started.")
+
+    # ---------- Tab scoreboard (opt-in) ----------
+    def set_tab_read(self, on: bool, save: bool = True):
+        if save:
+            self.settings.data["tab_read"] = on
+            self.settings.save()
+        (self.tab_watcher.start if on else self.tab_watcher.stop)()
+
+    def scoreboard_layout(self) -> scoreboard.Layout | None:
+        return (scoreboard.Layout.load(self.dir / "scoreboard_layout.json")
+                or scoreboard.Layout.load(data_store.PACKAGE_DATA / "scoreboard_layout.json"))
+
+    def on_scoreboard(self, img: QImage):
+        if self.settings.data.get("tab_save"):
+            scoreboard.save_capture(self.dir / "tab_captures", img)
+        layout = self.scoreboard_layout()
+        if layout is None:
+            self.hint.setText("Tab reading isn't set up for the scoreboard yet. Update the app when it is.")
+            return
+        if self._matcher is None:
+            self._matcher = scoreboard.Matcher({s: p.toImage() for s, p in self.images.items()})
+        self.apply_reading(scoreboard.read(img, layout, self._matcher))
+
+    def apply_reading(self, r: "scoreboard.Reading"):
+        if r.found < 4:
+            self.hint.setText("Couldn't read the Tab scoreboard. Try holding Tab a bit longer.")
+            return
+        bans = set(self.picks["ban"])
+        for key, new in (("ally", r.allies[:STEP["ally"][2]]), ("enemy", r.enemies[:STEP["enemy"][2]])):
+            new = [x for x in new if x not in bans]
+            if not new:
+                continue
+            old = self.picks[key]
+            gone = [x for x in old if x not in new]
+            for slug in new:
+                if slug in old:
+                    continue
+                same = [g for g in gone if self.by_slug[g]["role"] == self.by_slug[slug]["role"]]
+                if same:
+                    gone.remove(same[0])
+                    self._note(key, f"{self.by_slug[same[0]]['name']} → {self.by_slug[slug]['name']}")
+                else:
+                    self._note(key, f"+ {self.by_slug[slug]['name']}")
+            self.picks[key] = list(new)
+        if r.me:
+            self.played = r.me
+        self.selected = None
+        self.step = "enemy"
+        self.hint.setText(f"Read from Tab: {len(r.allies) + bool(r.me)} + {len(r.enemies)} heroes")
+        self.redraw()
 
     def show_stats(self):
         self.open_settings("My stats")

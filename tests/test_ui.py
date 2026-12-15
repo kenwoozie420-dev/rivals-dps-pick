@@ -307,3 +307,26 @@ def test_settings_panel_pages(window):
     assert w.settings.data["profile_records"] == {"spider-man": [3, 0], "star-lord": [2, 1]}
     p.close_panel()
     assert p.isHidden()
+
+
+def test_apply_tab_reading_notes_swaps(window):
+    from rivals_pick.scoreboard import Reading
+    w = window
+    w.apply_reading(Reading("storm", ["hela", "thor", "mantis", "luna-snow", "magik"],
+                            ["spider-man", "psylocke", "venom", "groot", "rocket-raccoon", "invisible-woman"]))
+    assert w.picks["enemy"][0] == "spider-man" and len(w.picks["ally"]) == 5 and w.played == "storm"
+    w.apply_reading(Reading("storm", ["hela", "thor", "mantis", "luna-snow", "magik"],
+                            ["iron-man", "psylocke", "venom", "groot", "rocket-raccoon", "invisible-woman"]))
+    assert w.changes[-1][1] == "Enemy: Spider-Man → Iron Man"
+    w.apply_reading(Reading(None, [], ["hela"]))
+    assert "Couldn't read" in w.hint.text()
+
+
+def test_tab_setting_toggles_watcher(window):
+    w = window
+    w.open_settings("Tab scoreboard")
+    w.settings_panel.tab_check.setChecked(True)
+    assert w.settings.data["tab_read"] is True
+    assert "Not set up" in w.settings_panel.tab_status.text()
+    w.settings_panel.tab_check.setChecked(False)
+    assert w.settings.data["tab_read"] is False

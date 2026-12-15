@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel
 
 from . import __version__, hotkey, profile, updater
 
-PAGES = ["Display", "Show/hide key", "Profile", "Hero pool", "My stats", "Meta data", "Updates", "About"]
+PAGES = ["Display", "Show/hide key", "Tab scoreboard", "Profile", "Hero pool", "My stats", "Meta data", "Updates", "About"]
 
 QSS = """
 #settings { background: #0d0f13; }
@@ -83,7 +83,7 @@ class SettingsPanel(QFrame):
         self.stack = QStackedWidget()
         body.addWidget(self.stack, 1)
         outer.addLayout(body, 1)
-        for build in (self._display, self._hotkey, self._profile, self._pool, self._stats, self._meta,
+        for build in (self._display, self._hotkey, self._tab, self._profile, self._pool, self._stats, self._meta,
                       self._updates, self._about):
             self.stack.addWidget(build())
         self.nav.currentRowChanged.connect(self._go)
@@ -118,6 +118,10 @@ class SettingsPanel(QFrame):
             self.refresh_profile()
         elif name == "Hero pool":
             self.refresh_pool()
+        elif name == "Tab scoreboard":
+            self.tab_status.setText("Ready: hold Tab in a match." if self.w.scoreboard_layout() else
+                                    "Not set up yet for the scoreboard layout. Turn on Save Tab screenshots "
+                                    "and send one to the developer.")
         elif name == "Meta data":
             self.meta_label.setText(self.w.status.toolTip() or "")
 
@@ -151,6 +155,34 @@ class SettingsPanel(QFrame):
         self.key_box.currentTextChanged.connect(self.w.set_hotkey)
         self.key_box.setFixedWidth(180)
         lay.addWidget(self.key_box)
+        lay.addStretch(1)
+        return page
+
+    def _tab(self):
+        page, lay = _page(
+            "Tab scoreboard",
+            "Fills both teams by itself every time you hold <b>Tab</b> in a match, so swaps show up without typing."
+            "<br><br>How: while Tab is held in Marvel Rivals, the app takes a normal screenshot of your monitor "
+            "and compares the 12 portraits with the ones it ships with. It never reads the game's memory, files "
+            "or network, and never sends keys to the game."
+            "<br><br><span style='color:#ffd23f'><b>Risk:</b> NetEase hasn't said whether automatic screen "
+            "reading is allowed. It's off by default; turning it on is your call and your account.</span>"
+            "<br><br>Works with Borderless / Windowed mode. Exclusive fullscreen can give black screenshots.")
+        w = self.w
+        self.tab_check = QCheckBox("Read the Tab scoreboard automatically")
+        self.tab_check.setChecked(w.settings.data.get("tab_read", False))
+        self.tab_check.toggled.connect(w.set_tab_read)
+        lay.addWidget(self.tab_check)
+        save = QCheckBox("Save Tab screenshots (last 5, to set it up or report a wrong read)")
+        save.setChecked(w.settings.data.get("tab_save", False))
+        save.toggled.connect(lambda on: (w.settings.data.__setitem__("tab_save", on), w.settings.save()))
+        lay.addWidget(save)
+        self.tab_status = QLabel(objectName="sub", wordWrap=True)
+        lay.addWidget(self.tab_status)
+        op = QPushButton("Open screenshots folder")
+        op.clicked.connect(lambda: ((w.dir / "tab_captures").mkdir(exist_ok=True),
+                                    QDesktopServices.openUrl(QUrl.fromLocalFile(str(w.dir / "tab_captures")))))
+        lay.addWidget(op, 0, Qt.AlignLeft)
         lay.addStretch(1)
         return page
 
