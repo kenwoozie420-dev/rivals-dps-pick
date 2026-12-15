@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QFrame, QG
                                QWidget)
 
 from .settings_panel import SettingsPanel
-from . import __version__, data_store, engine, history, hotkey, portraits, profile, scoreboard, scraper, updater, winfocus
+from . import __version__, data_store, engine, history, hotkey, ocr, portraits, profile, scoreboard, scraper, updater, winfocus
 
 STEPS = [  # key, title, color, max heroes
     ("ban", "Bans", "#ff4d5e", 6),  # 3 per team
@@ -163,6 +163,7 @@ class Bus(QObject):
     profile_ready = Signal(dict, str)
     update_ready = Signal(object)
     icons_ready = Signal(str)
+    names_ready = Signal(object)
 
 
 class HeroButton(QToolButton):
@@ -253,8 +254,8 @@ class MiniOverlay(QWidget):
         self.setToolTip("Updates every time you press Tab in a match. Drag to move, double-click to open the app.")
         self.setCursor(Qt.SizeAllCursor)
 
-    def set_teams(self, rows: list[tuple[str, str, list[QPixmap], int]]):
-        """rows: (label, color, portraits, slots) for bans, enemy team, your team."""
+    def set_teams(self, rows: list[tuple[str, str, list[QPixmap], int]], tips: list[list[str]] | None = None):
+        """rows: (label, color, portraits, slots) for bans, enemy team, your team; tips: text per portrait."""
         while self.teams.count():
             w = self.teams.takeAt(0).widget()
             if w:
@@ -268,6 +269,8 @@ class MiniOverlay(QWidget):
                 cell.setFixedSize(self.ICON, self.ICON)
                 if i < len(pics):
                     cell.setPixmap(pics[i])
+                    if tips and i < len(tips[r]):
+                        cell.setToolTip(tips[r][i])
                 else:
                     cell.setStyleSheet("background:#1d2128;border-radius:5px;")
                 self.teams.addWidget(cell, r, i + 1)
@@ -362,6 +365,7 @@ class Window(QMainWindow):
         self.settings_panel = SettingsPanel(self, self.centralWidget())
         self.tab_rows = {"ally": [None] * 6, "enemy": [None] * 6}
         self.bus.icons_ready.connect(self.settings_panel.icons_downloaded)
+        self.bus.names_ready.connect(self._names_ready)
         self.set_tab_read(self.settings.data.get("tab_read", False), save=False)
         self._tab_timer = QTimer(self, interval=500, timeout=self._draw_tab_status)
         self._tab_timer.start()
@@ -910,9 +914,19 @@ class Window(QMainWindow):
         size = MiniOverlay.ICON
         pix = lambda slugs: [self.pix(x, size) for x in slugs]
         mine = ([self.played] if self.played in self.by_slug else []) + self.picks["ally"]
+
+        def tips(side, slugs):
+            out = []
+            for x in slugs:
+                who = self.name_of(side, x)
+                out.append(self.by_slug[x]["name"] + (f"  ·  {who}" if who else ""))
+            return out
+
         self.mini.set_teams([("BANS", "#ff4d5e", pix(self.picks["ban"]), 6),
                              ("ENEMY", "#ff9f1c", pix(self.picks["enemy"]), 6),
-                             ("TEAM", "#3d8bfd", pix(mine), 6)])
+                             ("TEAM", "#3d8bfd", pix(mine), 6)],
+                            [[self.by_slug[x]["name"] for x in self.picks["ban"]],
+                             tips("enemy", self.picks["enemy"]), tips("ally", mine)])
 
     def redraw(self):
         self._draw_strip()
@@ -1189,6 +1203,7 @@ class Window(QMainWindow):
         if layout is None or img.isNull():
             return
         self.last_capture = img
+        self._read_names(img, layout)
         small = img.scaled(32, 18)
         self.capture_blank = all(small.pixelColor(x, y).value() < 8 for x in range(32) for y in range(18))
         self.last_reading = scoreboard.read(img, layout, self.matcher)
@@ -1209,6 +1224,37 @@ class Window(QMainWindow):
                 self.bus.icons_ready.emit(f"Couldn't download the icons ({type(e).__name__}).")
 
         self.pool.submit(job)
+
+    tab_names: dict = {}
+
+    def _read_names(self, img: QImage, layout):
+        """Player names (Windows OCR) in the background; they show up as tooltips and in the teach list."""
+        if not ocr.available():
+            return
+        pngs = scoreboard.name_pngs(img, layout)
+        self.pool.submit(lambda: self.bus.names_ready.emit(
+            {side: ocr.read_names(pngs[side]) for side in ("ally", "enemy")}))
+
+    def _names_ready(self, names: dict):
+        self.tab_names = names
+        me = (self.settings.data.get("profile") or {}).get("name", "")
+        r = self.last_reading
+        if me and r is not None and r.me_row is None:
+            # no gold row found: your profile name tells which row is you
+            for i, n in enumerate(names.get("ally", [])):
+                if ocr.same_name(n, me):
+                    r.me_row = i
+                    self.apply_reading(r)
+                    break
+        self.redraw()
+
+    def name_of(self, side: str, slug: str) -> str:
+        rows = self.tab_rows.get(side, [])
+        names = self.tab_names.get(side, [])
+        for i, s in enumerate(rows):
+            if s == slug and i < len(names):
+                return names[i]
+        return ""
 
     def teach(self, labels: list[str | None]) -> int:
         """Learn the last Tab read's portraits: labels[i] is a hero slug, scoreboard.HIDDEN or None (skip).

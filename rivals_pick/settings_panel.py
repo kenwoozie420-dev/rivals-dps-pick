@@ -292,6 +292,10 @@ class SettingsPanel(QFrame):
             if guess and not slot.slug:
                 box.setToolTip("A guess from the app's icons: check it before saving")
                 box.setStyleSheet("color:#ffd23f;")
+            names = self.w.tab_names.get(slot.side, [])
+            if slot.index < len(names) and names[slot.index]:
+                pic.setToolTip(names[slot.index])
+                box.setToolTip(names[slot.index])
             self.teach_grid.addWidget(pic, slot.index + 1, col)
             self.teach_grid.addWidget(box, slot.index + 1, col + 1)
             self.teach_combos.append(box)

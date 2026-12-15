@@ -196,3 +196,18 @@ def test_avatar_file_names():
     assert f("Hela-Lord", heroes) == ("hela", "lord")
     assert f("Hero Hulk-Lord", heroes) == ("bruce-banner", "lord")
     assert f("Cloak and Dagger-Lord", heroes) == ("cloak-dagger", "lord")
+
+
+def test_name_rect_sits_right_of_portrait():
+    layout = scoreboard.Layout.load(PACKAGE_DATA / "scoreboard_layout.json")
+    x, y, w, h = scoreboard.name_rect(layout, "ally", 0)
+    px, py, pw, ph = layout.allies[0]
+    assert x > px + pw and py <= y <= py + ph and w > 0 and h > 0
+
+
+def test_same_name_tolerates_ocr_slips():
+    from rivals_pick import ocr
+    assert ocr.same_name("sharpc1uster", "sharpcluster")
+    assert ocr.same_name("Sharp Cluster", "sharpcluster")
+    assert not ocr.same_name("", "sharpcluster")
+    assert not ocr.same_name("someoneelse", "sharpcluster")

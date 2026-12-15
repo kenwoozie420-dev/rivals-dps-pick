@@ -261,6 +261,38 @@ def load_icon_folder(folder: Path, heroes: list[dict]) -> tuple[list[tuple[str, 
     return refs, bad
 
 
+# Name column next to each portrait (same units as Layout: screen heights, x from the center),
+# measured on 1728x1080 scoreboards: your team's names start 251 px right of the portrait, the
+# enemy's 190 px.
+NAME_DX = {"ally": 251 / 1080, "enemy": 190 / 1080}
+NAME_DY, NAME_W, NAME_H = 15 / 1080, 215 / 1080, 32 / 1080
+
+
+def name_rect(layout: "Layout", side: str, row: int) -> tuple[float, float, float, float]:
+    x, y, _w, _h = (layout.allies if side == "ally" else layout.enemies)[row]
+    return (x + NAME_DX[side], y + NAME_DY, NAME_W, NAME_H)
+
+
+def name_pngs(img: QImage, layout: "Layout") -> dict[str, list[bytes]]:
+    """PNG bytes of each row's name, enlarged 2x for the OCR. Empty rows give b""."""
+    from PySide6.QtCore import QBuffer, QByteArray, QIODevice
+    out: dict[str, list[bytes]] = {}
+    for side in ("ally", "enemy"):
+        out[side] = []
+        for row in range(6):
+            part = crop(img, name_rect(layout, side, row))
+            if detail(part) < 12:
+                out[side].append(b"")
+                continue
+            big = part.scaled(part.width() * 2, part.height() * 2, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+            data = QByteArray()
+            buf = QBuffer(data)
+            buf.open(QIODevice.WriteOnly)
+            big.save(buf, "PNG")
+            out[side].append(bytes(data))
+    return out
+
+
 def to_pixels(img: QImage, rect: tuple[float, float, float, float], dy: float = 0.0) -> QRect:
     x, y, w, h = rect
     H = img.height()
