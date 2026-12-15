@@ -159,6 +159,9 @@ def test_escape_and_compact(window):
     w.handle_key(Qt.Key_Escape, Qt.NoModifier)
     assert w.search.text() == "" and w.isVisible()
     w.handle_key(Qt.Key_Escape, Qt.NoModifier)
+    assert w.isVisible()  # overlay mode: stays on screen, keyboard goes back to the game
+    w.overlay.setChecked(False)
+    w.handle_key(Qt.Key_Escape, Qt.NoModifier)
     assert not w.isVisible()
     w.compact.setChecked(True)
     assert w.scroll.isHidden() and w.settings.data["compact"] is True

@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QFrame, QG
                                QWidget)
 
 from .settings_panel import SettingsPanel
-from . import __version__, data_store, engine, history, hotkey, portraits, profile, scoreboard, scraper, updater
+from . import __version__, data_store, engine, history, hotkey, portraits, profile, scoreboard, scraper, updater, winfocus
 
 STEPS = [  # key, title, color, max heroes
     ("ban", "Bans", "#ff4d5e", 6),  # 3 per team
@@ -618,6 +618,19 @@ class Window(QMainWindow):
         self.setWindowOpacity(0.95 if on else 1.0)
         if show:
             self.show()
+        self._apply_no_activate()
+
+    def _apply_no_activate(self):
+        """Overlay mode: clicks work, but the game keeps the keyboard (so Tab reaches it)."""
+        winfocus.set_no_activate(int(self.winId()), self.overlay.isChecked())
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self._apply_no_activate()
+
+    def _typing_done(self):
+        if self.overlay.isChecked():
+            winfocus.give_back(int(self.winId()))
 
     # ---------- keyboard ----------
     def _on_search(self):
@@ -655,6 +668,8 @@ class Window(QMainWindow):
         self.search.setFocus()
 
     def eventFilter(self, obj, event):
+        if obj is self.search and event.type() == QEvent.MouseButtonPress and self.overlay.isChecked():
+            winfocus.take_keyboard(int(self.winId()))  # typing: borrow the keyboard from the game
         if obj is self.search and event.type() == QEvent.KeyPress and self.handle_key(event.key(), event.modifiers()):
             return True
         return super().eventFilter(obj, event)
@@ -686,6 +701,8 @@ class Window(QMainWindow):
             found = self._typed_matches()
             if found:
                 self._pick_typed(found[0]["slug"])
+            if not self.selected and not self.search.text():
+                self._typing_done()
             return True
         if key == Qt.Key_Tab and self.settings.data.get("tab_read") and scoreboard.game_running():
             # Tab pressed while this app has focus: step aside so the game gets the next Tab.
@@ -697,6 +714,8 @@ class Window(QMainWindow):
             elif self.selected:
                 self.selected = None
                 self.redraw()
+            elif self.overlay.isChecked():
+                self._typing_done()  # overlay stays visible, keyboard goes back to the game
             else:
                 self.hide()
             return True
