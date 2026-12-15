@@ -86,8 +86,8 @@ HIDDEN = "?"
 class Matcher:
     """Matches a portrait against the ones you taught it (Settings → Tab scoreboard).
 
-    The scoreboard's portraits are different art from the app's icons, and skins change them, so the
-    app learns them from your own Tab screenshots: one confirmation per hero (and per skin) is enough.
+    The scoreboard's portraits are different art from the app's icons (skins don't change them), so the
+    app learns them from your own Tab screenshots: one confirmation per hero is enough.
     """
 
     def __init__(self, refs: list[tuple[str, list[int]]], hidden: list[int] | None = None):

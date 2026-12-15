@@ -185,9 +185,9 @@ class SettingsPanel(QFrame):
         lay.addWidget(self.tab_status)
         lay.addWidget(QLabel("<b>Teach it the portraits</b>", textFormat=Qt.RichText))
         lay.addWidget(QLabel(
-            "The scoreboard uses different art than the app, and skins change it, so it learns from you: "
+            "The scoreboard uses different art than the app, so it learns from you: "
             "hold Tab in a match, come back here and pick the hero next to each portrait it doesn't know. "
-            "Once per hero (and per skin) is enough.", objectName="sub", wordWrap=True))
+            "Once per hero is enough.", objectName="sub", wordWrap=True))
         self.teach_box = QWidget()
         self.teach_grid = QGridLayout(self.teach_box)
         self.teach_grid.setContentsMargins(0, 0, 0, 0)
