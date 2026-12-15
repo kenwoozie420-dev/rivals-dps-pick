@@ -29,6 +29,8 @@ MODIFIER_VKS = (0x12, 0x11, 0x5B, 0x5C)  # Alt, Ctrl, left/right Windows key
 POLL_MS = 50
 HOLD_MS = 350          # wait this long after Tab goes down so the scoreboard has appeared
 REPEAT_MS = 2000       # while Tab stays held, read again this often
+SCAN_MS = 600          # without a Tab key press seen, look for the scoreboard on screen this often
+BADGE_ON, BADGE_OFF = 0.35, 0.1  # your row's gold badge: one row clearly yellow, the others not
 GAME_TITLES = ("marvel rivals", "marvel-win64", "marvelrivals")
 SIG = 12               # portraits are compared at SIG x SIG pixels (12x12 RGB)
 # Distances are on the normalised signature. Measured on real 1728x1080 scoreboards: the same hero
@@ -377,6 +379,49 @@ def read(img: QImage, layout: Layout, matcher: Matcher) -> Reading:
     return Reading(me, teams["ally"], teams["enemy"], slots, me_row)
 
 
+def badge_row(shares: list[float]) -> int | None:
+    """The row with your gold badge when exactly one row has it, else None (no scoreboard)."""
+    if not shares:
+        return None
+    best = max(range(len(shares)), key=lambda i: shares[i])
+    if shares[best] < BADGE_ON or any(v > BADGE_OFF for i, v in enumerate(shares) if i != best):
+        return None
+    return best
+
+
+def scoreboard_showing(img: QImage, layout: "Layout") -> bool:
+    """Cheap check that the Tab scoreboard is on screen: the gold badge of your row is there."""
+    if img.isNull() or not layout or not layout.me_probe:
+        return False
+    return badge_row([_yellow_share(img, to_pixels(img, layout.me_probe, i * layout.row_pitch))
+                      for i in range(6)]) is not None
+
+
+def grab_badges(layout: "Layout") -> QImage:
+    """Only the narrow column where the gold badge sits, as a full-height picture (the rest left
+    black), so the check every SCAN_MS stays cheap."""
+    screen = QGuiApplication.primaryScreen()
+    if not screen or not layout or not layout.me_probe:
+        return QImage()
+    g = screen.geometry()
+    x, y, w, h = layout.me_probe
+    left = round(g.width() / 2 + x * g.height())
+    top = round(y * g.height())
+    width = max(1, round(w * g.height()))
+    height = round((h + 6 * layout.row_pitch) * g.height())
+    part = screen.grabWindow(0, left, top, width, height).toImage()
+    if part.isNull():
+        return part
+    ratio = part.height() / max(1, height)  # display scaling: grabbed pixels per logical pixel
+    full = QImage(round(g.width() * ratio), round(g.height() * ratio), QImage.Format_RGB32)
+    full.fill(0)
+    from PySide6.QtGui import QPainter
+    p = QPainter(full)
+    p.drawImage(round(left * ratio), round(top * ratio), part)
+    p.end()
+    return full
+
+
 def grab_screen() -> QImage:
     screen = QGuiApplication.primaryScreen()
     return screen.grabWindow(0).toImage() if screen else QImage()
@@ -449,13 +494,20 @@ class TabWatcher(QObject):
     """Calls on_capture(image) while Tab is held in the game: once after HOLD_MS, then every REPEAT_MS."""
 
     def __init__(self, on_capture: Callable[[QImage], None], parent: QObject | None = None,
-                 grab: Callable[[], QImage] = grab_screen, in_game: Callable[[], bool] = game_in_front):
+                 grab: Callable[[], QImage] = grab_screen, in_game: Callable[[], bool] = game_in_front,
+                 layout: Callable[[], "Layout | None"] = lambda: None,
+                 peek: Callable[["Layout"], QImage] = grab_badges):
         super().__init__(parent)
         self.on_capture = on_capture
+        self.layout = layout
+        self.peek = peek
+        self.last_scan = float("-inf")
+        self.board_up = False
+        self.key_seen = False
         self.grab = grab
         self.in_game = in_game
         self.info = foreground_info
-        self.status = "Tab not pressed in a match yet"
+        self.status = "waiting for Tab (or the scoreboard on screen) in the game"
         self.down_since: float | None = None
         self.pending = False
         self.combo = False
@@ -468,7 +520,7 @@ class TabWatcher(QObject):
             self._state = ctypes.windll.user32.GetAsyncKeyState
 
     def start(self):
-        if self._state:
+        if self._state or self.peek is not grab_badges:
             self.timer.start(POLL_MS)
 
     def stop(self):
@@ -482,7 +534,11 @@ class TabWatcher(QObject):
         state = self._state(VK_TAB) if self._state else 0
         pressed = bool(state & 0x8000)
         tapped = bool(state & 1)  # went down since the last check, even if already released
+        if not (pressed or tapped) and self.down_since is None:
+            self._scan(now)
+            return
         if (pressed or tapped) and self.down_since is None:
+            self.key_seen = True
             self.down_since = now
             # Alt+Tab etc. switch windows: only a press made while the game is in front counts, and the
             # game must still be in front when the shot is taken (checked in _shoot). Held keys like
@@ -512,6 +568,24 @@ class TabWatcher(QObject):
         if not pressed and not self.pending:
             self.down_since = None
 
+    def _scan(self, now: float):
+        """Fallback for when Windows doesn't let the app see the Tab key while the game is in front:
+        look at the screen itself. When the scoreboard (your gold badge) appears, read it at once,
+        then every REPEAT_MS while it stays up."""
+        if (now - self.last_scan) * 1000 < SCAN_MS:
+            return
+        self.last_scan = now
+        layout = self.layout()
+        if layout is None or not self.in_game():
+            self.board_up = False
+            return
+        up = scoreboard_showing(self.peek(layout), layout)
+        if up and (not self.board_up or (now - self.last_shot) * 1000 >= REPEAT_MS):
+            self.last_shot = now
+            self.status = time.strftime("%H:%M:%S") + "  scoreboard seen on screen: read"
+            self.on_capture(self.grab())
+        self.board_up = up
+
     def _modifier_held(self) -> bool:
         if not self._state:
             return False
@@ -533,6 +607,11 @@ class TabWatcher(QObject):
     def feed(self, pressed: bool, now: float, alt: bool = False):
         """Drive the watcher by hand (tests)."""
         self._state = lambda vk: 0x8000 if (pressed if vk == VK_TAB else alt and vk == 0x12) else 0
+        self._poll(now)
+
+    def tick(self, now: float):
+        """Drive the screen scan by hand, with no key down (tests)."""
+        self._state = lambda vk: 0
         self._poll(now)
 
 

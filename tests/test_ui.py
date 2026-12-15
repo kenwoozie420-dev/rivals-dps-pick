@@ -392,7 +392,7 @@ def test_tab_status_line(window):
     w = window
     assert "off" in w.tab_status_text()
     w.set_tab_read(True)
-    assert "on" in w.tab_status_text() and "not pressed" in w.tab_status_text()
+    assert "on" in w.tab_status_text() and "waiting" in w.tab_status_text()
     from tests.test_scoreboard import _scene
     w.on_scoreboard(_scene(1728, 1080))
     assert "to teach" in w.tab_status_text()

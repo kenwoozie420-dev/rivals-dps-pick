@@ -360,7 +360,7 @@ class Window(QMainWindow):
             if local:
                 self._load_image(h["slug"], str(local))
         self._build()
-        self.tab_watcher = scoreboard.TabWatcher(self.on_scoreboard, self)
+        self.tab_watcher = scoreboard.TabWatcher(self.on_scoreboard, self, layout=lambda: self.scoreboard_layout())
         self._matcher: scoreboard.Matcher | None = None
         self.settings_panel = SettingsPanel(self, self.centralWidget())
         self.tab_rows = {"ally": [None] * 6, "enemy": [None] * 6}

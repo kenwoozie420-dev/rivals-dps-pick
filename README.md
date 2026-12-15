@@ -53,6 +53,7 @@ your own win rate on it nudges its score up or down (up to ±1), shown as `you: 
 
 **Tab scoreboard (opt-in, off by default)**: in ⚙ → Tab scoreboard you can let the app fill both teams
 Each Tab press also reads the player names next to the portraits (with Windows' built-in OCR). Hover a hero in the top strip to see who plays it. Your row is found by its gold badge, or by your linked profile name.
+If Windows hides the Tab key from the app while the game is in front, the app still works: every 0.6 s it looks only at the narrow column where your gold row badge appears, and reads the scoreboard as soon as it shows up.
 every time you hold Tab in a match. It only takes a normal screenshot of your monitor while Tab is held
 in Marvel Rivals and compares the 12 portraits with ones you taught it (pick the hero once per hero
 in that same page). It never reads the game's memory, files or network. Enemy heroes shown as "?" are

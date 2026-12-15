@@ -1,3 +1,4 @@
+import pytest
 import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -211,3 +212,62 @@ def test_same_name_tolerates_ocr_slips():
     assert ocr.same_name("Sharp Cluster", "sharpcluster")
     assert not ocr.same_name("", "sharpcluster")
     assert not ocr.same_name("someoneelse", "sharpcluster")
+
+
+def test_badge_row_needs_one_clear_gold_row():
+    assert scoreboard.badge_row([0.0, 0.54, 0.0, 0.0, 0.0, 0.0]) == 1
+    assert scoreboard.badge_row([0.0, 0.0, 0.01, 0.0, 0.0, 0.0]) is None   # normal gameplay
+    assert scoreboard.badge_row([0.5, 0.5, 0.0, 0.0, 0.0, 0.0]) is None    # yellow everywhere: not the board
+
+
+def _badge_scene(row):
+    layout = scoreboard.Layout.load(PACKAGE_DATA / "scoreboard_layout.json")
+    img = QImage(1728, 1080, QImage.Format_RGB32)
+    img.fill(QColor("#203050"))
+    if row is not None:
+        p = QPainter(img)
+        p.fillRect(scoreboard.to_pixels(img, layout.me_probe, row * layout.row_pitch), QColor("#f0d030"))
+        p.end()
+    return layout, img
+
+
+def test_screen_scan_reads_without_tab_key():
+    layout, board = _badge_scene(2)
+    _, game = _badge_scene(None)
+    shown = [game]
+    shots = []
+    w = scoreboard.TabWatcher(shots.append, grab=lambda: shown[0], in_game=lambda: True,
+                              layout=lambda: layout, peek=lambda _l: shown[0])
+    w.tick(0.0)
+    assert shots == []
+    shown[0] = board
+    w.tick(1.0)
+    assert len(shots) == 1 and "scoreboard seen" in w.status
+    w.tick(1.7)                      # still up, too soon to read again
+    assert len(shots) == 1
+    w.tick(3.1)                      # still up after REPEAT_MS: read again
+    assert len(shots) == 2
+    shown[0] = game
+    w.tick(4.0)
+    shown[0] = board
+    w.tick(4.7)                      # shown again: read at once
+    assert len(shots) == 3
+
+
+def test_screen_scan_skips_when_game_not_in_front():
+    layout, board = _badge_scene(0)
+    shots = []
+    w = scoreboard.TabWatcher(shots.append, grab=lambda: board, in_game=lambda: False,
+                              layout=lambda: layout, peek=lambda _l: board)
+    w.tick(1.0)
+    assert shots == []
+
+
+def test_real_screens_badge_check():
+    layout = scoreboard.Layout.load(PACKAGE_DATA / "scoreboard_layout.json")
+    for name, up in (("f2209adf-image.jpg", True), ("53a5f20b-20261215165428_1.jpg", True),
+                     ("f65f6e7a-image.png", False)):
+        path = "/mnt/user-data/uploads/" + name
+        if not os.path.exists(path):
+            pytest.skip("user screenshots not present")
+        assert scoreboard.scoreboard_showing(QImage(path), layout) is up
