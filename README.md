@@ -33,7 +33,11 @@
 | Mark heroes you play | Right-click a portrait (★). Starred heroes get a boost |
 | Back to the game | **Esc** (clears the search first). In overlay mode the window stays visible and never takes the keyboard from the game, except while you type in the search box |
 | New match | **New match** button or **Ctrl+R** |
-| Top overlay (bans, enemy, your team + top 3 picks) | ⚙ → Display → **Top overlay**. Stays on screen without taking the keyboard, updates on every Tab. Drag it anywhere, double-click to open the full app |
+| Top overlay (bans, enemy, your team + top 3 picks) | ⚙ → Display → **Top overlay**. Stays on screen without taking the keyboard, updates on every Tab. Drag it anywhere, double-click to open the full app, right-click for map, **Won / Lost** and new match |
+| Counter for each enemy | The small green badge on each enemy portrait in the top overlay is the best answer to that hero (your ★ heroes first). Hover for the reason |
+| Enemy swapped | The top overlay blinks orange and says `Switch to X? (+1.4)` or `Stay on Y` for the hero you play |
+| Team-Ups | ⚡ next to a pick means it makes a Team-Up with your team; active Team-Ups show under the teams (Season 11.5 list in `teamups.json`) |
+| Map / mode | **🗺 Map** button (or right-click the top overlay): picks get a small nudge for Convoy, Domination or Convergence |
 | Log a result | Click the hero you played (▶ played), then **Won** / **Lost** |
 | Fill your ★ pool from rivalsdata | ⚙ → **Hero pool**: open your profile in the browser, Ctrl+A, Ctrl+C, paste, **Detect** |
 | See or reset your record | ⚙ → **My stats** (per hero and per enemy comp type, **Reset stats** button) |
@@ -48,8 +52,11 @@ profile with W-L per hero), My stats (with Reset), Meta data, Updates, About. **
 **Recent changes**: under the comp line you see the last 3 swaps (e.g. `Enemy: Hela → Iron Man`),
 and picks that entered the top 3 after a swap get a **NEW** badge.
 
-**Match history** is stored locally in `history.jsonl` in the data folder. After 3+ games on a hero,
-your own win rate on it nudges its score up or down (up to ±1), shown as `you: 5W 2L`.
+**Match history** is stored locally in `history.jsonl` in the data folder. Every match is saved with
+both teams, bans and the map: with **Won / Lost**, or automatically (result "?") when you start a new
+match or when a Tab read shows two new teams. Set missing results in ⚙ → **My stats** → Last matches,
+which also shows your record per map. After 3+ games on a hero, your own win rate on it nudges its
+score up or down (up to ±1), shown as `you: 5W 2L`.
 
 **Tab scoreboard (opt-in, off by default)**: in ⚙ → Tab scoreboard you can let the app fill both teams
 Each Tab press also reads the player names next to the portraits (with Windows' built-in OCR). Hover a hero in the top strip to see who plays it. Your row is found by its gold badge, or by your linked profile name.
@@ -69,14 +76,18 @@ folder on your computer (they are not part of this repository), so most heroes a
 Each hero you can still pick gets:
 
 1. **Meta**: win rate from [rivalsdata.com](https://rivalsdata.com/stats) (small samples are
-   pulled toward 50%) plus a bonus for its tier. Refreshed every 12 hours, cached, with a bundled
-   snapshot as a fallback.
+   pulled toward 50%) plus a bonus for its tier. Checked every hour while the app runs and downloaded
+   every 6 hours, cached, with a bundled snapshot as a fallback. Tier changes after a patch show up on
+   the top overlay.
 2. **Counters**: matchup rules in `heroes.json` (for example hitscan beats flyers, divers are weak
    to crowd control). The **Meta ↔ Counters** slider sets the balance.
 3. **Comp shape**: the enemy comp is labeled (for example *Triple tank (3-1-2) · Brawl comp*) and
    picks get a boost against lopsided comps: anti-tank vs triple tank, backline divers vs triple
    support, burst vs triple DPS.
 4. **Your pool**: ★ heroes get a small boost.
+5. **Team-Ups**: +0.4 for each Team-Up the hero makes with your current team (two at most).
+6. **Map mode** (if picked): small hand-written nudges by hero tag, in `maps.json` (for example poke and
+   hitscan on Convoy, brawl and sustain on Domination). These are rough guesses: edit them freely.
 
 Banned heroes and heroes already on your team are skipped. Both teams can play the same hero.
 When 4 or more teammates are entered, a yellow bar says which role your team is missing.
@@ -115,6 +126,9 @@ Your files live in `%APPDATA%\RivalsDPSPick`:
   bundled one. Heroes released after your build are downloaded from the wiki.
 - `settings.json`: profile, ★ pool, show/hide key, overlay and compact settings.
 - `meta_cache.json`: the last meta download.
+- `teamups.json`, `maps.json`: put a copy here to change Team-Ups, maps or the per-mode nudges (the
+  bundled files are in `rivals_pick/data`).
+- `history.jsonl`: your matches.
 
 ## Building from source
 

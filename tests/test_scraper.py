@@ -48,3 +48,10 @@ def test_stale_cache_refetches_and_writes(tmp_path):
     meta, msg = scraper.get_meta(cache, {}, fetch=lambda: {"a": {"winrate": 50}})
     assert meta["heroes"] == {"a": {"winrate": 50}}
     assert json.loads(cache.read_text())["heroes"] == {"a": {"winrate": 50}}
+
+
+def test_tier_changes():
+    from rivals_pick import scraper
+    old = {"heroes": {"hela": {"tier": "S"}, "storm": {"tier": "B"}, "thor": {"tier": "A"}}}
+    new = {"heroes": {"hela": {"tier": "A"}, "storm": {"tier": "S+"}, "thor": {"tier": "A"}, "blade": {"tier": "C"}}}
+    assert scraper.tier_changes(old, new) == [("storm", "B", "S+"), ("hela", "S", "A")]

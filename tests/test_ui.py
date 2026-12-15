@@ -414,3 +414,95 @@ def test_own_window_is_not_the_game():
     assert scoreboard.is_own("Rivals DPS Pick 1.10.4", "RivalsDPSPick.exe")
     assert not scoreboard.is_game("Rivals DPS Pick 1.10.4", "RivalsDPSPick.exe")
     assert scoreboard.is_game("Marvel Rivals  ", "Marvel-Win64-Shipping.exe")
+
+
+def _reading(ally, enemy, me_row=1):
+    from rivals_pick.scoreboard import Reading, Slot
+    slots = [Slot("ally", i, None, [], s) for i, s in enumerate(ally)]
+    slots += [Slot("enemy", i, None, [], s) for i, s in enumerate(enemy)]
+    return Reading(None, [], [], slots, me_row)
+
+
+def test_overlay_counters_teamups_and_swap_alert(window):
+    w = window
+    w.mini_action.setChecked(True)
+    w.apply_reading(_reading(["thor", "hela", "magik", "mantis", "luna-snow", "groot"],
+                             ["venom", "psylocke", "storm", "loki", "rocket-raccoon", "hela"]))
+    # every enemy gets a counter when one exists, never a banned hero
+    assert "hela" in w.counters and w.counters["hela"][0] in w.by_slug
+    # Team-Ups on your team: Hela + Thor (Ragnarok Rebirth), Mantis + Groot (Wild Wall)
+    assert "Ragnarok Rebirth" in w.teamup_label.text() and "Wild Wall" in w.teamup_label.text()
+    assert "⚡" in w.mini.info.text()
+    assert w.mini.alert.isHidden()
+    # an enemy swaps: the overlay blinks and says whether to switch
+    w.apply_reading(_reading(["thor", "hela", "magik", "mantis", "luna-snow", "groot"],
+                             ["venom", "iron-man", "storm", "loki", "rocket-raccoon", "hela"]))
+    assert not w.mini.alert.isHidden()
+    assert "Psylocke → Iron Man" in w.mini.alert.text()
+    assert ("Switch to" in w.mini.alert.text()) or ("Stay on Hela" in w.mini.alert.text())
+    assert w.mini._flash.isActive()
+
+
+def test_switch_text_when_far_behind(window, monkeypatch):
+    from rivals_pick import engine
+    w = window
+    w.played = "hela"
+    S = engine.Suggestion
+    monkeypatch.setattr(w, "_rank", lambda role, top: [S("storm", "Storm", 5, 0, 0), S("hela", "Hela", 2, 0, 0)])
+    assert w.switch_text() == "Switch to Storm? (+3.0)"
+    monkeypatch.setattr(w, "_rank", lambda role, top: [S("storm", "Storm", 5, 0, 0), S("hela", "Hela", 4.5, 0, 0)])
+    assert w.switch_text() == "Stay on Hela"
+
+
+def test_map_mode_nudges_picks(window):
+    w = window
+    w.set_map("convoy", "Midtown")
+    assert w.map_label() == "Midtown (Convoy)" and "Midtown" in w.map_btn.text()
+    res = w._rank("duelist", top=None)
+    pun = next(s for s in res if s.slug == "the-punisher")
+    assert any("Convoy" in r for r in pun.reasons)
+    menu = w.map_menu()
+    assert len(menu.actions()) == 1 + len(w.maps["modes"])
+    w.set_map("nonsense")
+    assert w.mode_key is None and w.map_label() == "Map: pick"
+
+
+def test_match_history_auto_saves_and_detects_new_match(window):
+    w = window
+    w.set_map("domination", "Krakoa")
+    w.apply_reading(_reading(["thor", "hela", "magik", "mantis", "luna-snow", "groot"],
+                             ["venom", "psylocke", "storm", "loki", "rocket-raccoon", "hela"]))
+    # next Tab shows two different teams: the last match is saved without a result
+    w.apply_reading(_reading(["the-thing", "hela", "blade", "jubilee", "gambit", "magneto"],
+                             ["angela", "hawkeye", "namor", "ultron", "white-fox", "rogue"]))
+    last = w.history.matches[-1]
+    assert last["won"] is None and last["auto"] and last["map"] == "Krakoa"
+    assert last["enemies"] == ["venom", "psylocke", "storm", "loki", "rocket-raccoon", "hela"]
+    assert w.picks["enemy"] == ["angela", "hawkeye", "namor", "ultron", "white-fox", "rogue"]
+    assert w.mode_key is None  # map is per match
+    # Won from the overlay menu saves this one with a result, and isn't saved twice
+    n = len(w.history.matches)
+    w.record_result(True)
+    assert len(w.history.matches) == n + 1 and w.history.matches[-1]["won"] is True
+    w.new_match()
+    assert len(w.history.matches) == n + 1
+    # result set later from My stats
+    w.open_settings("My stats")
+    w.settings_panel._set_result(n - 1, False)
+    assert w.history.matches[n - 1]["won"] is False
+    assert w.settings_panel.recent_box.count() == 2
+
+
+def test_mini_menu_and_meta_change_alert(window):
+    w = window
+    w.mini_action.setChecked(True)
+    from PySide6.QtCore import QPoint
+    w._mini_menu(QPoint(0, 0))
+    texts = [a.text() for a in w._menu.actions()]
+    assert "Won ✓" in texts and "Lost ✗" in texts and "New match" in texts
+    w._menu.close()
+    old = {"fetched_at": "a", "heroes": {"hela": {"tier": "S", "winrate": 50, "games": 1}}}
+    new = {"fetched_at": "b", "heroes": {"hela": {"tier": "B", "winrate": 50, "games": 1}}}
+    w._meta_ready(old, "Meta from rivalsdata.com, cached 1 h ago")
+    w._meta_ready(new, "Meta updated from rivalsdata.com (1 heroes)")
+    assert "Hela S→B" in w.mini.alert.text() and "Hela S→B" in w.status.toolTip()

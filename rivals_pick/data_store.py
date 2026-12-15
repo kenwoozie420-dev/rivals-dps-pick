@@ -43,3 +43,31 @@ def load_heroes(directory: Path | None = None) -> list[dict]:
 
 def load_snapshot() -> dict:
     return json.loads((PACKAGE_DATA / "meta_snapshot.json").read_text(encoding="utf-8"))
+
+
+def load_json(name: str, directory: Path | None = None) -> dict:
+    """A bundled data file (teamups.json, maps.json). A copy in the user's folder wins if it parses."""
+    bundled = json.loads((PACKAGE_DATA / name).read_text(encoding="utf-8"))
+    if directory and (directory / name).exists():
+        try:
+            return json.loads((directory / name).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            pass
+    return bundled
+
+
+def load_teamups(heroes: list[dict], directory: Path | None = None) -> list[dict]:
+    """Team-Ups as [{"name", "heroes": [slug, slug]}]; "deadpool" expands to every Deadpool role."""
+    slugs = {h["slug"] for h in heroes}
+    pools = [s for s in ("dpspool", "tankpool", "stratpool") if s in slugs]
+    out = []
+    for t in load_json("teamups.json", directory).get("teamups", []):
+        groups = [pools if s == "deadpool" else [s] for s in t.get("heroes", [])]
+        if len(groups) < 2 or not all(g and all(s in slugs for s in g) for g in groups):
+            continue
+        out.append({"name": t["name"], "heroes": groups})
+    return out
+
+
+def load_maps(directory: Path | None = None) -> dict:
+    return load_json("maps.json", directory)
