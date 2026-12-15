@@ -315,6 +315,9 @@ class Window(QMainWindow):
         self.tab_rows = {"ally": [None] * 6, "enemy": [None] * 6}
         self.bus.icons_ready.connect(self.settings_panel.icons_downloaded)
         self.set_tab_read(self.settings.data.get("tab_read", False), save=False)
+        self._tab_timer = QTimer(self, interval=500, timeout=self._draw_tab_status)
+        self._tab_timer.start()
+        self._draw_tab_status()
         QShortcut(QKeySequence("Ctrl+R"), self, activated=self.new_match)
         self.refresh_meta(force=False)
         self._show_profile(self.settings.data.get("profile"))
@@ -451,6 +454,10 @@ class Window(QMainWindow):
 
         self.hint = QLabel(objectName="muted", wordWrap=True)
         ll.addWidget(self.hint)
+        self.tab_label = QLabel(objectName="muted", wordWrap=True)
+        self.tab_label.setCursor(Qt.PointingHandCursor)
+        self.tab_label.mousePressEvent = lambda _e: self.open_settings("Tab scoreboard")
+        ll.addWidget(self.tab_label)
         self.match_box = QWidget()
         mb = QHBoxLayout(self.match_box)
         mb.setContentsMargins(0, 0, 0, 0)
@@ -1043,6 +1050,21 @@ class Window(QMainWindow):
     last_reading = None
     last_capture = None
     tab_rows: dict = {}
+
+    def tab_status_text(self) -> str:
+        if not self.settings.data.get("tab_read"):
+            return "Tab reading: off  ·  turn it on in ⚙ → Tab scoreboard"
+        text = f"Tab reading: on  ·  {self.tab_watcher.status}"
+        r = self.last_reading
+        if r is not None:
+            text += (f"  ·  last read: {r.found} known, {r.unknown} to teach"
+                     + (f", {r.hidden} hidden" if r.hidden else ""))
+            if r.unknown:
+                text += "  ·  click here to teach them"
+        return text
+
+    def _draw_tab_status(self):
+        self.tab_label.setText(self.tab_status_text())
 
     def scoreboard_layout(self) -> scoreboard.Layout | None:
         return (scoreboard.Layout.load(self.dir / "scoreboard_layout.json")
