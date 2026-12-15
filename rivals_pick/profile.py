@@ -1,0 +1,86 @@
+"""Your rivalsdata.com profile (public page) and your hero pool.
+
+The public profile page shows name, rank and season record. Per-hero stats are
+only served by the site's private, bot-protected API, so the app doesn't use
+them: instead you star the heroes you play (your hero pool) in the app.
+"""
+from __future__ import annotations
+
+import html
+import json
+import re
+import urllib.request
+from pathlib import Path
+
+from .scraper import USER_AGENT
+
+PROFILE_URL = "https://rivalsdata.com/player/{uid}"
+RANKS = ("Bronze", "Silver", "Gold", "Platinum", "Diamond", "Grandmaster", "Celestial", "Eternity", "One Above All")
+_UID = re.compile(r"(?:player/)?(\d{6,12})\b")
+
+
+def parse_uid(text: str) -> str | None:
+    """Accept a bare UID or a rivalsdata.com/player/<uid> link."""
+    m = _UID.search(text.strip())
+    return m.group(1) if m else None
+
+
+def _text(page: str) -> str:
+    page = re.sub(r"<script.*?</script>|<style.*?</style>", " ", page, flags=re.S)
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", page)))
+
+
+def parse_profile(page: str) -> dict:
+    out: dict = {}
+    m = re.search(r"<title[^>]*>([^<]*)</title>", page)
+    title = html.unescape(m.group(1)) if m else ""
+    m = re.match(r"\s*(.+?)['\u2019]s Marvel Rivals Tracker", title)
+    if m:
+        out["name"] = m.group(1).strip()
+    text = _text(page)
+    m = re.search(r"\b(" + "|".join(RANKS) + r")(?:\s+([1-3]))?\s+([\d,]+)\s*RS\b", text)
+    if m:
+        out["rank"] = m.group(1) + (f" {m.group(2)}" if m.group(2) else "")
+    m = re.search(r"\b(\d{1,3})\s*%\s*WR\b", text)
+    if m:
+        out["winrate"] = int(m.group(1))
+    m = re.search(r"\b(\d+)\s*W\s*-\s*(\d+)\s*L\b", text)
+    if m:
+        out["wins"], out["losses"] = int(m.group(1)), int(m.group(2))
+    return out
+
+
+def fetch_profile(uid: str, timeout: float = 15) -> dict:
+    req = urllib.request.Request(PROFILE_URL.format(uid=uid), headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        prof = parse_profile(resp.read().decode("utf-8", errors="replace"))
+    if "name" not in prof:
+        raise ValueError("profile not found")
+    prof["uid"] = uid
+    return prof
+
+
+class Settings:
+    """Small JSON settings file: profile UID, cached profile, hero pool."""
+
+    def __init__(self, path: Path):
+        self.path = path
+        try:
+            self.data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            self.data = {}
+        self.data.setdefault("pool", [])
+
+    def save(self):
+        self.path.write_text(json.dumps(self.data, indent=1), encoding="utf-8")
+
+    @property
+    def pool(self) -> list[str]:
+        return self.data["pool"]
+
+    def toggle_pool(self, slug: str):
+        if slug in self.pool:
+            self.pool.remove(slug)
+        else:
+            self.pool.append(slug)
+        self.save()

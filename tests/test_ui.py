@@ -45,3 +45,18 @@ def test_suggestions_skip_bans_and_team(window):
     res = engine.suggest(w.heroes, w.meta, [], w.picks["ban"], w.picks["ally"])
     assert {"star-lord", "spider-man"}.isdisjoint({r.slug for r in res})
     assert w.results.count() == 5
+
+
+def test_pool_star_and_profile(window, monkeypatch):
+    from rivals_pick import profile
+    w = window
+    w.toggle_pool("storm")
+    assert "storm" in w.settings.pool
+    w.only_pool.setChecked(True)
+    assert w.results.count() == 1
+    monkeypatch.setattr(profile, "fetch_profile", lambda uid: {"name": "tester", "rank": "Gold 2", "winrate": 55,
+                                                               "uid": uid})
+    w._profile_ready(profile.fetch_profile("123456789"), "")
+    assert w.profile_btn.text() == "tester  ·  Gold 2  ·  55% WR"
+    w._profile_ready({}, "URLError")  # offline later: keeps the saved profile
+    assert w.profile_btn.text().startswith("tester")

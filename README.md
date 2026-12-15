@@ -11,6 +11,14 @@ own image, drop `<slug>.png` (for example `spider-man.png`) in `%APPDATA%\\Rival
 it always wins. Heroes released after this build are downloaded from the wiki on first run, and show
 as a colored tile with initials until then.
 
+## Your profile and hero pool
+
+Click **Link rivalsdata profile** and paste your rivalsdata.com profile link (or UID). The header then
+shows your name, rank and season win rate. Right-click any portrait to star it as part of your hero
+pool: starred heroes get a small boost in the suggestions, and **Only my pool** limits suggestions to
+them. (Per-hero stats from your profile aren't used: rivalsdata only serves those through its private,
+bot-protected API.)
+
 ## How it decides
 
 Each available hero gets a score from two parts:

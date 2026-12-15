@@ -9,6 +9,7 @@ PRIOR_GAMES = 2000  # small samples get pulled toward 50% win rate
 TAG_WEIGHT = 0.5
 HERO_WEIGHT = 1.0
 COMP_STYLES = ("dive", "brawl", "poke")
+POOL_BONUS = 0.75  # heroes you actually play get a nudge up
 
 
 @dataclass
@@ -83,7 +84,8 @@ def _fmt(key: str, n: int) -> str:
 
 def suggest(heroes: list[dict], meta: dict, enemy: list[str], bans: list[str],
             allies: list[str] | None = None, role: str = "duelist",
-            counter_weight: float = 1.5, top: int = 5) -> list[Suggestion]:
+            counter_weight: float = 1.5, top: int = 5, pool: list[str] | None = None,
+            only_pool: bool = False) -> list[Suggestion]:
     """Rank available heroes of `role` against the enemy team.
 
     Banned heroes and heroes already on your team are skipped. The enemy
@@ -97,6 +99,9 @@ def suggest(heroes: list[dict], meta: dict, enemy: list[str], bans: list[str],
     for h in heroes:
         if h["role"] != role or h["slug"] in blocked:
             continue
+        in_pool = bool(pool) and h["slug"] in pool
+        if only_pool and pool and not in_pool:
+            continue
         st = stats.get(h["slug"])
         m = meta_score(st)
         c, reasons = counter_score(h, enemies)
@@ -104,7 +109,10 @@ def suggest(heroes: list[dict], meta: dict, enemy: list[str], bans: list[str],
             reasons.insert(0, f"{st['tier']} tier, {st['winrate']:.1f}% WR")
         else:
             reasons.insert(0, "no meta data")
-        out.append(Suggestion(h["slug"], h["name"], m + counter_weight * c, m, c,
+        bonus = POOL_BONUS if in_pool else 0.0
+        if in_pool:
+            reasons.insert(1, "in your hero pool")
+        out.append(Suggestion(h["slug"], h["name"], m + counter_weight * c + bonus, m, c,
                               reasons, h.get("confidence", "medium")))
     out.sort(key=lambda s: s.score, reverse=True)
     return out[:top]

@@ -12,10 +12,10 @@ from PySide6.QtCore import QObject, QSize, Qt, Signal
 from PySide6.QtGui import (QColor, QFont, QIcon, QImage, QKeySequence, QLinearGradient, QPainter, QPainterPath,
                            QPen, QPixmap, QShortcut)
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
-                               QLineEdit, QMainWindow, QPushButton, QScrollArea, QSlider, QToolButton, QVBoxLayout,
+                               QInputDialog, QLineEdit, QMainWindow, QPushButton, QScrollArea, QSlider, QToolButton, QVBoxLayout,
                                QWidget)
 
-from . import __version__, data_store, engine, portraits, scraper
+from . import __version__, data_store, engine, portraits, profile, scraper
 
 STEPS = [  # key, title, color, max heroes
     ("ban", "Bans", "#ff4d5e", 8),
@@ -94,9 +94,27 @@ def rounded(img: QPixmap, size: int) -> QPixmap:
     return pm
 
 
-def decorate(base: QPixmap, state: str | None) -> QPixmap:
+def draw_star(p: QPainter, size: int):
+    """Small gold star badge in the top-right corner: hero is in your pool."""
+    import math
+    r = size * 0.15
+    cx, cy = size - r - 3, r + 3
+    p.setBrush(QColor(15, 17, 21, 200))
+    p.setPen(Qt.NoPen)
+    p.drawEllipse(int(cx - r - 2), int(cy - r - 2), int(2 * r + 4), int(2 * r + 4))
+    path = QPainterPath()
+    for i in range(10):
+        rad = r if i % 2 == 0 else r * 0.45
+        a = -math.pi / 2 + i * math.pi / 5
+        x, y = cx + rad * math.cos(a), cy + rad * math.sin(a)
+        path.moveTo(x, y) if i == 0 else path.lineTo(x, y)
+    path.closeSubpath()
+    p.fillPath(path, QColor("#ffd23f"))
+
+
+def decorate(base: QPixmap, state: str | None, star: bool = False) -> QPixmap:
     """Overlay the selection state: colored ring for picks, dimmed + cross for bans."""
-    if not state:
+    if not state and not star:
         return base
     size = base.width()
     pm = QPixmap(base)
@@ -110,9 +128,11 @@ def decorate(base: QPixmap, state: str | None) -> QPixmap:
         m = size * 0.28
         p.drawLine(int(m), int(m), int(size - m), int(size - m))
         p.drawLine(int(size - m), int(m), int(m), int(size - m))
-    else:
+    elif state:
         p.setPen(QPen(QColor(STEP[state][1]), 4))
         p.drawRoundedRect(2, 2, size - 4, size - 4, size * 0.18, size * 0.18)
+    if star:
+        draw_star(p, size)
     p.end()
     return pm
 
@@ -120,9 +140,18 @@ def decorate(base: QPixmap, state: str | None) -> QPixmap:
 class Bus(QObject):
     portrait_ready = Signal(str, str)  # slug, path
     meta_ready = Signal(dict, str)
+    profile_ready = Signal(dict, str)
 
 
 class HeroButton(QToolButton):
+    right_clicked = Signal(str)
+
+    def mousePressEvent(self, e):
+        if e.button() == Qt.RightButton:
+            self.right_clicked.emit(self.hero["slug"])
+            return
+        super().mousePressEvent(e)
+
     def __init__(self, hero: dict):
         super().__init__()
         self.hero = hero
@@ -133,7 +162,7 @@ class HeroButton(QToolButton):
         self.setCursor(Qt.PointingHandCursor)
         name = hero["name"].replace(" (Vanguard)", " (T)").replace(" (Duelist)", " (D)").replace(" (Strategist)", " (S)")
         self.setText(name if len(name) <= 13 else name[:12] + "…")
-        self.setToolTip(f"{hero['name']} · {ROLE_TITLES[hero['role']]}")
+        self.setToolTip(f"{hero['name']} · {ROLE_TITLES[hero['role']]}\nRight-click: add to / remove from your hero pool")
 
 
 class Window(QMainWindow):
@@ -155,6 +184,8 @@ class Window(QMainWindow):
         self.bus = Bus()
         self.bus.portrait_ready.connect(self._portrait_ready)
         self.bus.meta_ready.connect(self._meta_ready)
+        self.bus.profile_ready.connect(self._profile_ready)
+        self.settings = profile.Settings(self.dir / "settings.json")
         self.pool = ThreadPoolExecutor(max_workers=4)
         for h in self.heroes:
             local = portraits.local_portrait(self.pdir, h["slug"])
@@ -163,6 +194,9 @@ class Window(QMainWindow):
         self._build()
         QShortcut(QKeySequence("Ctrl+R"), self, activated=self.new_match)
         self.refresh_meta(force=False)
+        self._show_profile(self.settings.data.get("profile"))
+        if self.settings.data.get("uid"):
+            self.refresh_profile()
         if fetch_portraits:
             self._fetch_missing_portraits()
         self.redraw()
@@ -212,6 +246,10 @@ class Window(QMainWindow):
         self.status = QLabel("Loading meta…", objectName="pill")
         head.addWidget(self.status)
         head.addStretch()
+        self.profile_btn = QPushButton("Link rivalsdata profile")
+        self.profile_btn.setCursor(Qt.PointingHandCursor)
+        self.profile_btn.clicked.connect(self.ask_profile)
+        head.addWidget(self.profile_btn)
         top = QCheckBox("Always on top")
         top.toggled.connect(self._on_top)
         head.addWidget(top)
@@ -271,6 +309,7 @@ class Window(QMainWindow):
         for h in self.heroes:
             hb = HeroButton(h)
             hb.clicked.connect(lambda _=False, s=h["slug"]: self.toggle(s))
+            hb.right_clicked.connect(self.toggle_pool)
             self.hero_buttons[h["slug"]] = hb
 
         side = QVBoxLayout()
@@ -305,8 +344,14 @@ class Window(QMainWindow):
             rg.addButton(c)
             rh.addWidget(c)
         rl.addLayout(rh)
+        cr = QHBoxLayout()
         self.comp = QLabel(objectName="muted", wordWrap=True)
-        rl.addWidget(self.comp)
+        cr.addWidget(self.comp, 1)
+        self.only_pool = QCheckBox("Only my pool")
+        self.only_pool.setToolTip("Only suggest heroes you starred (right-click a portrait)")
+        self.only_pool.toggled.connect(lambda _on: self.update_results())
+        cr.addWidget(self.only_pool)
+        rl.addLayout(cr)
         sl = QHBoxLayout()
         sl.addWidget(QLabel("Meta", objectName="muted"))
         self.slider = QSlider(Qt.Horizontal, minimum=0, maximum=30, value=15)
@@ -414,10 +459,10 @@ class Window(QMainWindow):
                 b.setStyleSheet(f"border-left: 4px solid {color};")
         title, color, _n = STEP[self.step]
         self.hint.setText(f"Click heroes to add to <span style='color:{color};font-weight:600'>{title}</span>"
-                          " · click again to remove")
+                          " · click again to remove · right-click ★ your heroes")
         for slug, hb in self.hero_buttons.items():
             st = self.state_of(slug)
-            hb.setIcon(QIcon(decorate(self.pix(slug, TILE), st)))
+            hb.setIcon(QIcon(decorate(self.pix(slug, TILE), st, slug in self.settings.pool)))
             hb.setStyleSheet("color:#6c7078;" if st == "ban" else (f"color:{STEP[st][1]};" if st else ""))
         for key, row in self.slot_rows.items():
             while row.count():
@@ -449,7 +494,8 @@ class Window(QMainWindow):
         self.comp.setText(engine.describe_comp(enemies) if enemies else
                           "Add enemy heroes to see counters. Until then, picks are by meta only.")
         res = engine.suggest(self.heroes, self.meta, self.picks["enemy"], self.picks["ban"], self.picks["ally"],
-                             role=self.suggest_role, counter_weight=self.slider.value() / 10, top=5)
+                             role=self.suggest_role, counter_weight=self.slider.value() / 10, top=5,
+                             pool=self.settings.pool, only_pool=self.only_pool.isChecked())
         for i, s in enumerate(res):
             self.results.addWidget(self._result_card(i, s))
 
@@ -461,7 +507,7 @@ class Window(QMainWindow):
         lay = QHBoxLayout(w)
         lay.setContentsMargins(8, 8, 10, 8)
         img = QLabel()
-        img.setPixmap(self.pix(s.slug, 60 if i == 0 else 46))
+        img.setPixmap(decorate(self.pix(s.slug, 60 if i == 0 else 46), None, s.slug in self.settings.pool))
         lay.addWidget(img)
         col = QVBoxLayout()
         col.setSpacing(2)
@@ -482,6 +528,63 @@ class Window(QMainWindow):
         col.addWidget(reason)
         lay.addLayout(col, 1)
         return w
+
+    # ---------- profile & pool ----------
+    def toggle_pool(self, slug: str):
+        self.settings.toggle_pool(slug)
+        self.redraw()
+
+    def ask_profile(self):
+        current = self.settings.data.get("uid", "")
+        text, ok = QInputDialog.getText(
+            self, "Link rivalsdata profile",
+            "Paste your rivalsdata.com profile link or your UID.\nLeave empty to unlink.", text=current)
+        if not ok:
+            return
+        if not text.strip():
+            self.settings.data.pop("uid", None)
+            self.settings.data.pop("profile", None)
+            self.settings.save()
+            self._show_profile(None)
+            return
+        uid = profile.parse_uid(text)
+        if not uid:
+            self.profile_btn.setText("Not a valid link or UID")
+            return
+        self.settings.data["uid"] = uid
+        self.settings.save()
+        self.refresh_profile()
+
+    def refresh_profile(self):
+        uid = self.settings.data["uid"]
+        self.profile_btn.setText("Loading profile…")
+
+        def job():
+            try:
+                self.bus.profile_ready.emit(profile.fetch_profile(uid), "")
+            except Exception as e:
+                self.bus.profile_ready.emit({}, type(e).__name__)
+
+        self.pool.submit(job)
+
+    def _profile_ready(self, prof: dict, error: str):
+        if prof:
+            self.settings.data["profile"] = prof
+            self.settings.save()
+        self._show_profile(self.settings.data.get("profile"), error)
+
+    def _show_profile(self, prof: dict | None, error: str = ""):
+        if not prof:
+            self.profile_btn.setText("Couldn't load profile" if error else "Link rivalsdata profile")
+            return
+        bits = [prof.get("name", "?")]
+        if prof.get("rank"):
+            bits.append(prof["rank"])
+        if "winrate" in prof:
+            bits.append(f"{prof['winrate']}% WR")
+        self.profile_btn.setText("  ·  ".join(bits))
+        self.profile_btn.setToolTip(f"rivalsdata.com/player/{prof.get('uid', '')}\nClick to change"
+                                    + (f"\n(offline: showing saved profile)" if error else ""))
 
     # ---------- meta ----------
     def refresh_meta(self, force: bool):
