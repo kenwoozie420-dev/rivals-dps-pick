@@ -1049,14 +1049,21 @@ class Window(QMainWindow):
                                                layout.hidden if layout else None)
         return self._matcher
 
-    def on_scoreboard(self, img: QImage):
-        if self.settings.data.get("tab_save"):
+    capture_blank = False
+
+    def on_scoreboard(self, img: QImage, test: bool = False):
+        if self.settings.data.get("tab_save") or test:
             scoreboard.save_capture(self.dir / "tab_captures", img)
         layout = self.scoreboard_layout()
         if layout is None or img.isNull():
             return
         self.last_capture = img
+        small = img.scaled(32, 18)
+        self.capture_blank = all(small.pixelColor(x, y).value() < 8 for x in range(32) for y in range(18))
         self.last_reading = scoreboard.read(img, layout, self.matcher)
+        if self.settings_panel.isVisible():
+            self.settings_panel.refresh_teach()
+            self.settings_panel._diag()
         self.apply_reading(self.last_reading)
 
     def teach(self, labels: list[str | None]) -> int:

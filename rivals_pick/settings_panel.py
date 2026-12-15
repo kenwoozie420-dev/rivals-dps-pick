@@ -121,6 +121,7 @@ class SettingsPanel(QFrame):
             self.refresh_pool()
         elif name == "Tab scoreboard":
             self.refresh_teach()
+            self._diag()
             known = len({s for s, _ in self.w.matcher.refs})
             self.tab_status.setText(f"Ready: hold Tab in a match. Knows {known} heroes so far."
                                     if self.w.scoreboard_layout() else
@@ -183,6 +184,12 @@ class SettingsPanel(QFrame):
         lay.addWidget(save)
         self.tab_status = QLabel(objectName="sub", wordWrap=True)
         lay.addWidget(self.tab_status)
+        self.tab_diag = QLabel(objectName="sub", wordWrap=True)
+        lay.addWidget(self.tab_diag)
+        test = QPushButton("Test: screenshot in 5 seconds")
+        test.setToolTip("Press it, switch to the game and hold Tab: the app takes one screenshot after 5 seconds.")
+        test.clicked.connect(self._test_capture)
+        lay.addWidget(test, 0, Qt.AlignLeft)
         lay.addWidget(QLabel("<b>Teach it the portraits</b>", textFormat=Qt.RichText))
         lay.addWidget(QLabel(
             "The scoreboard uses different art than the app, so it learns from you: "
@@ -203,6 +210,25 @@ class SettingsPanel(QFrame):
         lay.addWidget(op, 0, Qt.AlignLeft)
         lay.addStretch(1)
         return page
+
+    def _test_capture(self):
+        from PySide6.QtCore import QTimer
+        from .scoreboard import grab_screen
+        self.tab_diag.setText("Switch to the game and hold Tab now…")
+        QTimer.singleShot(5000, lambda: (self.w.on_scoreboard(grab_screen(), test=True), self.refresh_teach(),
+                                         self._diag()))
+
+    def _diag(self):
+        w = self.w
+        lines = [f"<b>Last Tab:</b> {w.tab_watcher.status}"]
+        r = w.last_reading
+        if r is not None:
+            img = w.last_capture
+            lines.append(f"<b>Last read:</b> {img.width()}x{img.height()} screenshot  ·  {r.found} recognised  ·  "
+                         f"{r.unknown} to teach  ·  {r.hidden} hidden (?)")
+            if w.capture_blank:
+                lines.append("<span style='color:#ff8a95'>The screenshot is black: use Borderless mode.</span>")
+        self.tab_diag.setText("<br>".join(lines))
 
     def refresh_teach(self):
         while self.teach_grid.count():
@@ -238,6 +264,7 @@ class SettingsPanel(QFrame):
         n = self.w.teach([b.currentData() for b in self.teach_combos])
         self.refresh_teach()
         self.tab_status.setText(f"Learned {n} new portrait{'s' if n != 1 else ''}. The teams were filled again.")
+        self._diag()
 
     def _profile(self):
         page, lay = _page("Profile", "Your rivalsdata.com profile: shown in the header.")

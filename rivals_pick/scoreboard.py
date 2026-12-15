@@ -27,7 +27,7 @@ VK_TAB = 0x09
 POLL_MS = 50
 HOLD_MS = 350          # wait this long after Tab goes down so the scoreboard has appeared
 REPEAT_MS = 2000       # while Tab stays held, read again this often
-GAME_TITLES = ("marvel rivals", "marvel-win64")
+GAME_TITLES = ("marvel rivals", "marvel-win64", "marvelrivals")
 SIG = 12               # portraits are compared at SIG x SIG pixels (12x12 RGB)
 MAX_DIST = 6.0         # mean per-channel difference above which a slot counts as "not sure"
 SAME_DIST = 2.0        # closer than this to a known look: nothing new to learn
@@ -208,15 +208,37 @@ def grab_screen() -> QImage:
     return screen.grabWindow(0).toImage() if screen else QImage()
 
 
-def game_in_front() -> bool:
+def foreground_info() -> tuple[str, str]:
+    """(window title, program file name) of the window in front. Only asks Windows for names:
+    nothing inside the game is read."""
     if not sys.platform.startswith("win"):
-        return False
+        return "", ""
     import ctypes
-    user32 = ctypes.windll.user32
+    from ctypes import wintypes
+    user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
     hwnd = user32.GetForegroundWindow()
     buf = ctypes.create_unicode_buffer(256)
     user32.GetWindowTextW(hwnd, buf, 256)
-    return any(t in buf.value.lower() for t in GAME_TITLES)
+    exe = ""
+    pid = wintypes.DWORD()
+    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    h = kernel32.OpenProcess(0x1000, False, pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION: name only
+    if h:
+        path = ctypes.create_unicode_buffer(520)
+        size = wintypes.DWORD(520)
+        if kernel32.QueryFullProcessImageNameW(h, 0, path, ctypes.byref(size)):
+            exe = path.value.replace("/", "\\").rsplit("\\", 1)[-1]
+        kernel32.CloseHandle(h)
+    return buf.value, exe
+
+
+def is_game(title: str, exe: str) -> bool:
+    t, e = title.lower(), exe.lower()
+    return any(g in t for g in GAME_TITLES) or e.startswith("marvel")
+
+
+def game_in_front() -> bool:
+    return is_game(*foreground_info())
 
 
 class TabWatcher(QObject):
@@ -228,6 +250,8 @@ class TabWatcher(QObject):
         self.on_capture = on_capture
         self.grab = grab
         self.in_game = in_game
+        self.info = foreground_info
+        self.status = "Tab not pressed in a match yet"
         self.down_since: float | None = None
         self.last_shot = float("-inf")
         self.timer = QTimer(self)
@@ -255,9 +279,15 @@ class TabWatcher(QObject):
             self.down_since = now
             return
         held = (now - self.down_since) * 1000
-        if held >= HOLD_MS and (now - self.last_shot) * 1000 >= REPEAT_MS and self.in_game():
+        if held >= HOLD_MS and (now - self.last_shot) * 1000 >= REPEAT_MS:
             self.last_shot = now
-            self.on_capture(self.grab())
+            if self.in_game():
+                self.status = time.strftime("%H:%M:%S") + "  Tab held in the game: screenshot taken"
+                self.on_capture(self.grab())
+            else:
+                title, exe = self.info()
+                self.status = (time.strftime("%H:%M:%S") + f"  Tab held, but the window in front isn't the game: "
+                               f"\"{title or '?'}\" ({exe or '?'})")
 
     def feed(self, pressed: bool, now: float):
         """Drive the watcher by hand (tests)."""
