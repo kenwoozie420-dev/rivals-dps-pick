@@ -10,6 +10,8 @@ TAG_WEIGHT = 0.5
 HERO_WEIGHT = 1.0
 COMP_STYLES = ("dive", "brawl", "poke")
 POOL_BONUS = 0.75  # heroes you actually play get a nudge up
+TEAMUP_BONUS = 0.4  # per Team-Up a pick would make with your team (two at most)
+SWITCH_MARGIN = 1.0  # suggest switching only when the best pick beats yours by this much
 
 
 @dataclass
@@ -153,11 +155,93 @@ def _fmt(key: str, n: int) -> str:
     return f"{key} x{n}" if n > 1 else key
 
 
+def teamups_with(slug: str, team: list[str], teamups: list[dict]) -> list[tuple[str, str]]:
+    """Team-Ups `slug` would make with someone in `team`: [(team-up name, partner slug)]."""
+    out = []
+    for t in teamups or []:
+        groups = t["heroes"]
+        for i, g in enumerate(groups):
+            if slug not in g:
+                continue
+            for j, other in enumerate(groups):
+                if j == i:
+                    continue
+                partner = next((p for p in team if p in other and p != slug), None)
+                if partner:
+                    out.append((t["name"], partner))
+                    break
+            break
+    return out
+
+
+def active_teamups(team: list[str], teamups: list[dict]) -> list[tuple[str, list[str]]]:
+    """Team-Ups already on: every hero of the pair is on `team`. [(name, [slug, slug])]."""
+    out = []
+    for t in teamups or []:
+        members = []
+        for g in t["heroes"]:
+            hit = next((s for s in team if s in g and s not in members), None)
+            if not hit:
+                break
+            members.append(hit)
+        else:
+            out.append((t["name"], members))
+    return out
+
+
+def mode_bonus(hero: dict, mode: dict | None) -> tuple[float, list[str]]:
+    """Rough per-mode nudge from hero tags (maps.json)."""
+    if not mode:
+        return 0.0, []
+    hits = [(t, v) for t, v in mode.get("tags", {}).items() if t in hero["tags"]]
+    total = sum(v for _t, v in hits)
+    if not hits or abs(total) < 0.01:
+        return 0.0, []
+    sign = "good" if total > 0 else "weaker"
+    return total, [f"{sign} on {mode.get('name', 'this mode')}"]
+
+
+def counter_for(heroes: list[dict], meta: dict, enemy: str, blocked: set[str] | frozenset = frozenset(),
+                pool: list[str] | None = None) -> tuple[str, list[str]] | None:
+    """The best answer to one enemy hero: (slug, reasons). Your pool wins when one of your heroes
+    counters it at all. Only heroes with matchup rules (DPS) can be counters."""
+    by_slug = {h["slug"]: h for h in heroes}
+    e = by_slug.get(enemy)
+    if not e:
+        return None
+    stats = meta.get("heroes", {})
+    ranked = []
+    for h in heroes:
+        if h["slug"] in blocked or h["slug"] == enemy:
+            continue
+        c, reasons = counter_score(h, [e])
+        if c <= 0:
+            continue
+        ranked.append((c + 0.3 * meta_score(stats.get(h["slug"])), h["slug"], reasons))
+    if not ranked:
+        return None
+    ranked.sort(reverse=True)
+    mine = [r for r in ranked if pool and r[1] in pool]
+    best = (mine or ranked)[0]
+    return best[1], best[2]
+
+
+def switch_advice(ranked: list[Suggestion], played: str | None) -> tuple[str, float] | None:
+    """(better hero, score gain) when the top pick beats the hero you play by SWITCH_MARGIN, else None."""
+    if not played or not ranked or ranked[0].slug == played:
+        return None
+    mine = next((s for s in ranked if s.slug == played), None)
+    if mine is None:
+        return None
+    gain = ranked[0].score - mine.score
+    return (ranked[0].slug, gain) if gain >= SWITCH_MARGIN else None
+
+
 def suggest(heroes: list[dict], meta: dict, enemy: list[str], bans: list[str],
             allies: list[str] | None = None, role: str = "duelist",
             counter_weight: float = 1.5, top: int = 5, pool: list[str] | None = None,
-            only_pool: bool = False, personal: dict[str, tuple[float, int, int]] | None = None
-            ) -> list[Suggestion]:
+            only_pool: bool = False, personal: dict[str, tuple[float, int, int]] | None = None,
+            teamups: list[dict] | None = None, mode: dict | None = None) -> list[Suggestion]:
     """Rank available heroes of `role` against the enemy team.
 
     Banned heroes and heroes already on your team are skipped. The enemy
@@ -190,10 +274,17 @@ def suggest(heroes: list[dict], meta: dict, enemy: list[str], bans: list[str],
             pb, w, l = personal[h["slug"]]
             bonus += pb
             reasons.insert(1, f"you: {w}W {l}L")
+        ups = teamups_with(h["slug"], [a for a in allies or [] if a != h["slug"]], teamups) if teamups else []
+        if ups:
+            bonus += TEAMUP_BONUS * min(len(ups), 2)
+            reasons.append("Team-Up: " + ", ".join(f"{n} with {by_slug[p]['name']}" for n, p in ups[:2]))
+        mb, m_reasons = mode_bonus(h, mode)
+        bonus += mb
+        reasons += m_reasons
         out.append(Suggestion(h["slug"], h["name"], m + counter_weight * (c + cb) + bonus, m, c,
                               reasons, h.get("confidence", "medium")))
     out.sort(key=lambda s: s.score, reverse=True)
-    return out[:top]
+    return out if top is None else out[:top]
 
 
 ALIASES = {"cnd": "cloak-dagger", "c&d": "cloak-dagger", "jeff": "jeff-the-land-shark", "doc": "doctor-strange",

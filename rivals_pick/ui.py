@@ -157,6 +157,25 @@ def decorate(base: QPixmap, state: str | None, star: bool = False) -> QPixmap:
     return pm
 
 
+def with_badge(base: QPixmap, badge: QPixmap) -> QPixmap:
+    """An enemy portrait with its best counter as a small round badge in the bottom-right corner."""
+    size = base.width()
+    b = max(10, size // 2)
+    pm = QPixmap(base)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing)
+    x = y = size - b
+    p.setBrush(QColor("#2ecc9a"))
+    p.setPen(Qt.NoPen)
+    p.drawEllipse(x - 1, y - 1, b + 2, b + 2)
+    clip = QPainterPath()
+    clip.addEllipse(x + 1, y + 1, b - 2, b - 2)
+    p.setClipPath(clip)
+    p.drawPixmap(x + 1, y + 1, badge.scaled(b - 2, b - 2, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation))
+    p.end()
+    return pm
+
+
 class Bus(QObject):
     portrait_ready = Signal(str, str)  # slug, path
     meta_ready = Signal(dict, str)
@@ -220,7 +239,9 @@ class MiniOverlay(QWidget):
     It never takes the keyboard from the game. Drag it anywhere; double-click opens the app."""
     open_main = Signal()
     moved = Signal(int, int)
+    menu_requested = Signal(QPoint)
     ICON = 26
+    BOX_QSS = "#mini{background:rgba(13,15,19,225);border:%s;border-radius:12px;}"
 
     def __init__(self):
         super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool)
@@ -231,7 +252,7 @@ class MiniOverlay(QWidget):
         outer = QHBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         self.box = QFrame(objectName="mini")
-        self.box.setStyleSheet("#mini{background:rgba(13,15,19,225);border:1px solid #2c313b;border-radius:12px;}")
+        self.box.setStyleSheet(self.BOX_QSS % "1px solid #2c313b")
         outer.addWidget(self.box)
         main = QHBoxLayout(self.box)
         main.setContentsMargins(8, 6, 10, 6)
@@ -242,6 +263,18 @@ class MiniOverlay(QWidget):
         self.teams.setHorizontalSpacing(3)
         self.teams.setVerticalSpacing(3)
         left.addLayout(self.teams)
+        self.alert = QLabel()
+        self.alert.setStyleSheet("color:#ffb020;font-size:10px;font-weight:700;")
+        self.alert.setMaximumWidth(300)
+        self.alert.setWordWrap(True)
+        self.alert.hide()
+        left.addWidget(self.alert)
+        self.info = QLabel()
+        self.info.setStyleSheet("color:#b9bec7;font-size:9px;")
+        self.info.setMaximumWidth(300)
+        self.info.setWordWrap(True)
+        self.info.hide()
+        left.addWidget(self.info)
         self.status = QLabel()
         self.status.setStyleSheet("color:#8a8f98;font-size:9px;")
         self.status.setMaximumWidth(240)
@@ -251,8 +284,37 @@ class MiniOverlay(QWidget):
         self.row = QVBoxLayout()
         self.row.setSpacing(2)
         main.addLayout(self.row)
-        self.setToolTip("Updates every time you press Tab in a match. Drag to move, double-click to open the app.")
+        self.setToolTip("Updates every time you press Tab in a match. Drag to move, double-click to open the app, "
+                        "right-click for map, Won / Lost and new match.")
         self.setCursor(Qt.SizeAllCursor)
+        self._flash = QTimer(self, interval=250, timeout=self._blink)
+        self._flash_n = 0
+        self._alert_off = QTimer(self, singleShot=True, timeout=self.alert.hide)
+
+    def set_info(self, text: str):
+        self.info.setText(text)
+        self.info.setVisible(bool(text))
+        self.adjustSize()
+
+    def show_alert(self, text: str, seconds: int = 15):
+        """Orange line under the teams plus a few seconds of a blinking border."""
+        self.alert.setText(text)
+        self.alert.show()
+        self.adjustSize()
+        self._flash_n = 12
+        self._flash.start()
+        self._alert_off.start(seconds * 1000)
+
+    def _blink(self):
+        self._flash_n -= 1
+        on = self._flash_n % 2 == 1
+        self.box.setStyleSheet(self.BOX_QSS % ("2px solid #ffb020" if on else "1px solid #2c313b"))
+        if self._flash_n <= 0:
+            self._flash.stop()
+            self.box.setStyleSheet(self.BOX_QSS % "1px solid #2c313b")
+
+    def contextMenuEvent(self, e):
+        self.menu_requested.emit(e.globalPos())
 
     def set_teams(self, rows: list[tuple[str, str, list[QPixmap], int]], tips: list[list[str]] | None = None):
         """rows: (label, color, portraits, slots) for bans, enemy team, your team; tips: text per portrait."""
@@ -330,6 +392,13 @@ class Window(QMainWindow):
         self.pdir = portraits.portrait_dir(self.dir)
         self.heroes = sorted(data_store.load_heroes(self.dir), key=lambda h: h["name"])
         self.by_slug = {h["slug"]: h for h in self.heroes}
+        self.teamups = data_store.load_teamups(self.heroes, self.dir)
+        self.maps = data_store.load_maps(self.dir)
+        self.mode_key: str | None = None    # convoy / domination / convergence, picked per match
+        self.map_name: str | None = None
+        self.counters: dict[str, tuple[str, list[str]]] = {}  # enemy slug -> (best answer, reasons)
+        self._swap_alert: str | None = None  # set when an enemy swap is seen, shown once picks are ranked
+        self.result_saved = False
         self.snapshot = data_store.load_snapshot()
         self.meta = self.snapshot
         self.picks: dict[str, list[str]] = {k: [] for k, *_ in STEPS}
@@ -372,6 +441,10 @@ class Window(QMainWindow):
         self._draw_tab_status()
         QShortcut(QKeySequence("Ctrl+R"), self, activated=self.new_match)
         self.refresh_meta(force=False)
+        # while the app runs, look for fresh meta every hour (the download itself happens at most every
+        # scraper.MAX_AGE, so a new patch shows up the same day)
+        self._meta_timer = QTimer(self, interval=60 * 60 * 1000, timeout=lambda: self.refresh_meta(force=False))
+        self._meta_timer.start()
         self._show_profile(self.settings.data.get("profile"))
         if self.settings.data.get("uid"):
             self.refresh_profile()
@@ -578,6 +651,17 @@ class Window(QMainWindow):
             rg.addButton(c)
             rh.addWidget(c)
         rl.addLayout(rh)
+        mr = QHBoxLayout()
+        self.map_btn = QPushButton(objectName="ghost")
+        self.map_btn.setCursor(Qt.PointingHandCursor)
+        self.map_btn.setToolTip("Map or mode of this match: picks get a small nudge for it")
+        self.map_btn.clicked.connect(lambda: self.map_menu().exec(
+            self.map_btn.mapToGlobal(QPoint(0, self.map_btn.height()))))
+        mr.addWidget(self.map_btn)
+        self.teamup_label = QLabel(objectName="muted", wordWrap=True)
+        self.teamup_label.setTextFormat(Qt.RichText)
+        mr.addWidget(self.teamup_label, 1)
+        rl.addLayout(mr)
         self.comp = QLabel(objectName="muted", wordWrap=True)
         rl.addWidget(self.comp)
         self.role_hint = QPushButton(objectName="hint")
@@ -620,6 +704,7 @@ class Window(QMainWindow):
         self.mini = MiniOverlay()
         self.mini.open_main.connect(lambda: (self.showNormal(), self.raise_(), self.activateWindow()))
         self.mini.moved.connect(self._mini_moved)
+        self.mini.menu_requested.connect(self._mini_menu)
         pos = self.settings.data.get("mini_pos")
         if pos:
             self.mini.move(*pos)
@@ -898,7 +983,14 @@ class Window(QMainWindow):
             self.role_chips[role].setChecked(True)
             self._set_suggest_role(role)
 
-    def new_match(self):
+    def new_match(self, archive: bool = True):
+        if archive:
+            self._archive_unfinished()
+        self.result_saved = False
+        self.map_name = None
+        self.mode_key = None
+        self._swap_alert = None
+        self.mini.alert.hide()
         self.tab_rows = {"ally": [None] * 6, "enemy": [None] * 6}
         for v in self.picks.values():
             v.clear()
@@ -922,11 +1014,23 @@ class Window(QMainWindow):
                 out.append(self.by_slug[x]["name"] + (f"  ·  {who}" if who else ""))
             return out
 
+        blocked = set(self.picks["ban"])
+        self.counters = {}
+        for e in self.picks["enemy"]:
+            c = engine.counter_for(self.heroes, self.meta, e, blocked, self.settings.pool)
+            if c:
+                self.counters[e] = c
+        enemy_pix, enemy_tips = [], tips("enemy", self.picks["enemy"])
+        for i, e in enumerate(self.picks["enemy"]):
+            c = self.counters.get(e)
+            enemy_pix.append(with_badge(self.pix(e, size), self.pix(c[0], 14)) if c else self.pix(e, size))
+            if c:
+                why = "; ".join(c[1][:1])
+                enemy_tips[i] += f"\nCounter: {self.by_slug[c[0]]['name']}" + (f" ({why})" if why else "")
         self.mini.set_teams([("BANS", "#ff4d5e", pix(self.picks["ban"]), 6),
-                             ("ENEMY", "#ff9f1c", pix(self.picks["enemy"]), 6),
+                             ("ENEMY", "#ff9f1c", enemy_pix, 6),
                              ("TEAM", "#3d8bfd", pix(mine), 6)],
-                            [[self.by_slug[x]["name"] for x in self.picks["ban"]],
-                             tips("enemy", self.picks["enemy"]), tips("ally", mine)])
+                            [[self.by_slug[x]["name"] for x in self.picks["ban"]], enemy_tips, tips("ally", mine)])
 
     def redraw(self):
         self._draw_strip()
@@ -1029,10 +1133,7 @@ class Window(QMainWindow):
             self.role_hint.show()
         else:
             self.role_hint.hide()
-        res = engine.suggest(self.heroes, self.meta, self.picks["enemy"], self.picks["ban"], self.picks["ally"],
-                             role=self.suggest_role, counter_weight=self.slider.value() / 10, top=5,
-                             pool=self.settings.pool, only_pool=self.only_pool.isChecked(),
-                             personal=self._personal())
+        res = self._rank(self.suggest_role, top=5)
         top = [s.slug for s in res]
         new = {s for s in top[:3] if s not in self.prev_top[:3]} if self._mark_new and self.prev_top else set()
         self._mark_new = False
@@ -1041,13 +1142,89 @@ class Window(QMainWindow):
             self.results.addWidget(self._result_card(i, s, s.slug in new))
         self._draw_recent()
         self._draw_played()
+        mine = ([self.played] if self.played in self.by_slug else []) + self.picks["ally"]
+        ups = engine.active_teamups(mine, self.teamups)
+        up_text = ("⚡ " + ", ".join(n for n, _m in ups[:3])) if ups else ""
+        self.teamup_label.setText(f"<span style='color:#ffd23f'>{up_text}</span>" if up_text else "")
+        self.teamup_label.setToolTip("\n".join(f"{n}: " + " + ".join(self.by_slug[x]["name"] for x in m)
+                                               for n, m in ups))
+        self.map_btn.setText("🗺 " + self.map_label())
         if hasattr(self, "mini"):
             stats = self.meta.get("heroes") or {}
             items = []
             for s in res[:3]:
                 tier = stats.get(s.slug, {}).get("tier", "?")
-                items.append((self.pix(s.slug, 36), s.name, tier, TIER_COLORS.get(tier, "#a0a4ab"), s.slug in new))
+                name = s.name + (" ⚡" if any(r.startswith("Team-Up") for r in s.reasons) else "")
+                items.append((self.pix(s.slug, 36), name, tier, TIER_COLORS.get(tier, "#a0a4ab"), s.slug in new))
             self.mini.set_picks(items, engine.ROLE_TAB[self.suggest_role])
+            info = [self.map_label()] if self.mode_key else []
+            if up_text:
+                info.append(up_text)
+            self.mini.set_info("  ·  ".join(info))
+            if self._swap_alert:
+                self.mini.show_alert(self._swap_alert + "  " + self.switch_text())
+                self._swap_alert = None
+
+    def _rank(self, role: str, top: int | None) -> list[engine.Suggestion]:
+        mode = self.maps.get("modes", {}).get(self.mode_key) if self.mode_key else None
+        return engine.suggest(self.heroes, self.meta, self.picks["enemy"], self.picks["ban"], self.picks["ally"],
+                              role=role, counter_weight=self.slider.value() / 10, top=top,
+                              pool=self.settings.pool, only_pool=self.only_pool.isChecked() and top is not None,
+                              personal=self._personal(), teamups=self.teamups, mode=mode)
+
+    def switch_text(self) -> str:
+        """After an enemy swap: should you switch from the hero you play?"""
+        if not self.played:
+            res = self._rank(self.suggest_role, top=1)
+            return f"Best now: {res[0].name}" if res else ""
+        role = self.by_slug[self.played]["role"]
+        ranked = self._rank(role, top=None)
+        advice = engine.switch_advice(ranked, self.played)
+        if advice:
+            return f"Switch to {self.by_slug[advice[0]]['name']}? (+{advice[1]:.1f})"
+        return f"Stay on {self.by_slug[self.played]['name']}"
+
+    # ---------- map / mode ----------
+    def map_label(self) -> str:
+        if not self.mode_key:
+            return "Map: pick"
+        mode = self.maps["modes"][self.mode_key]["name"]
+        return f"{self.map_name} ({mode})" if self.map_name else mode
+
+    def set_map(self, mode_key: str | None, map_name: str | None = None):
+        self.mode_key = mode_key if mode_key in self.maps.get("modes", {}) else None
+        self.map_name = map_name if self.mode_key else None
+        self.update_results()
+
+    def map_menu(self, parent: QMenu | None = None) -> QMenu:
+        menu = QMenu("Map / mode", parent)
+        a = menu.addAction("No map (meta + counters only)", lambda: self.set_map(None))
+        a.setCheckable(True)
+        a.setChecked(self.mode_key is None)
+        for key, mode in self.maps.get("modes", {}).items():
+            sub = menu.addMenu(mode["name"])
+            act = sub.addAction(f"Any {mode['name']} map", lambda k=key: self.set_map(k))
+            act.setCheckable(True)
+            act.setChecked(self.mode_key == key and not self.map_name)
+            sub.addSeparator()
+            for m in self.maps.get("maps", []):
+                if m["mode"] == key:
+                    act = sub.addAction(m["name"], lambda k=key, n=m["name"]: self.set_map(k, n))
+                    act.setCheckable(True)
+                    act.setChecked(self.map_name == m["name"])
+        return menu
+
+    def _mini_menu(self, pos: QPoint):
+        menu = QMenu()
+        menu.addMenu(self.map_menu(menu))
+        menu.addSeparator()
+        menu.addAction("Won ✓", lambda: self.record_result(True))
+        menu.addAction("Lost ✗", lambda: self.record_result(False))
+        menu.addAction("New match", self.new_match)
+        menu.addSeparator()
+        menu.addAction("Open the app", lambda: (self.showNormal(), self.raise_(), self.activateWindow()))
+        self._menu = menu
+        menu.popup(pos)
 
     def _result_card(self, i: int, s: engine.Suggestion, new: bool = False) -> QWidget:
         w = QFrame()
@@ -1091,6 +1268,8 @@ class Window(QMainWindow):
         if key == "ban":
             return
         who = "Enemy" if key == "enemy" else "Team"
+        if key == "enemy" and "→" in text:
+            self._swap_alert = f"⚠ Enemy swap: {text}."
         self.changes.append((time.time(), f"{who}: {text}"))
         self.changes = self.changes[-3:]
         self._mark_new = True
@@ -1134,11 +1313,37 @@ class Window(QMainWindow):
         enemies = [self.by_slug[s] for s in self.picks["enemy"]]
         style = history.comp_style(engine.describe_comp(enemies)) if enemies else "Unknown"
         self.history.record(self.played, won, list(self.picks["ally"]), list(self.picks["enemy"]),
-                            list(self.picks["ban"]), style)
+                            list(self.picks["ban"]), style, self.mode_key, self.map_name)
         name = self.by_slug[self.played]["name"] if self.played else "no hero marked"
-        self.new_match()
+        self.new_match(archive=False)
         self.hint.setText(f"<span style='color:#2ecc9a;font-weight:600'>Saved: {'win' if won else 'loss'} "
                           f"({name}).</span> New match started.")
+
+    def _archive_unfinished(self) -> bool:
+        """Save the current comps with no result when a match is left without Won / Lost, so every
+        match lands in the history. Needs at least 3 heroes per team to count as a real match."""
+        if self.result_saved or len(self.picks["enemy"]) < 3 or len(self.picks["ally"]) + bool(self.played) < 3:
+            return False
+        enemies = [self.by_slug[s] for s in self.picks["enemy"]]
+        self.history.record(self.played, None, list(self.picks["ally"]), list(self.picks["enemy"]),
+                            list(self.picks["ban"]), history.comp_style(engine.describe_comp(enemies)),
+                            self.mode_key, self.map_name, auto=True)
+        self.result_saved = True
+        return True
+
+    def is_new_match(self, r: "scoreboard.Reading") -> bool:
+        """A Tab read whose two teams are almost all different heroes: the last match is over."""
+        if not r.slots or len(self.picks["enemy"]) < 4:
+            return False
+        seen = {"ally": set(), "enemy": set()}
+        for sl in r.slots:
+            if sl.slug not in (None, scoreboard.HIDDEN, scoreboard.EMPTY):
+                seen[sl.side].add(sl.slug)
+        if len(seen["enemy"]) < 4:
+            return False
+        old_allies = set(self.picks["ally"]) | ({self.played} if self.played else set())
+        return (len(seen["enemy"] & set(self.picks["enemy"])) <= 1
+                and len(seen["ally"] & old_allies) <= 2)
 
     # ---------- Tab scoreboard (opt-in) ----------
     def set_tab_read(self, on: bool, save: bool = True):
@@ -1285,6 +1490,9 @@ class Window(QMainWindow):
             else:
                 self.hint.setText("Couldn't read the Tab scoreboard. Try holding Tab a bit longer.")
             return
+        if self.is_new_match(r):
+            self.new_match()  # saves the last match to the history (result unknown) first
+            self.hint.setText("New match seen on Tab: the last one was saved to My stats.")
         bans = set(self.picks["ban"])
         name = lambda slug: self.by_slug[slug]["name"]
         if r.slots:
@@ -1533,6 +1741,15 @@ class Window(QMainWindow):
         self.pool.submit(job)
 
     def _meta_ready(self, meta: dict, msg: str):
+        old = self.meta
+        changes = scraper.tier_changes(old, meta) if old.get("fetched_at") != meta.get("fetched_at") else []
+        if changes and old is not self.snapshot:
+            names = [f"{self.by_slug[s]['name']} {a}→{b}" for s, a, b in changes if s in self.by_slug]
+            text = "Meta updated: " + ", ".join(names[:4]) + (f" +{len(names) - 4} more" if len(names) > 4 else "")
+            msg += "\n" + text
+            self.hint.setText(text)
+            if self.mini.isVisible():
+                self.mini.show_alert(text, seconds=10)
         self.meta = meta
         live = msg.startswith("Meta")
         self.status.setText("●  live meta" if live else "●  offline meta")

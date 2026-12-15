@@ -15,7 +15,7 @@ from pathlib import Path
 
 STATS_URL = "https://rivalsdata.com/stats"
 USER_AGENT = "RivalsDPSPick/0.1 (desktop helper; caches daily)"
-MAX_AGE = timedelta(hours=12)
+MAX_AGE = timedelta(hours=6)
 MIN_HEROES = 30  # fewer than this means the page layout changed
 
 TIERS = ("S+", "S", "A", "B", "C", "D")
@@ -103,6 +103,16 @@ def get_meta(cache_file: Path, snapshot: dict, force: bool = False,
         if cached:
             return cached, f"Couldn't update ({reason}); using cache from {cached['fetched_at'][:10]}"
         return snapshot, f"Couldn't reach rivalsdata.com ({reason}); using bundled snapshot from {snapshot['fetched_at'][:10]}"
+
+
+def tier_changes(old: dict, new: dict) -> list[tuple[str, str, str]]:
+    """Heroes whose tier moved between two meta downloads: [(slug, old tier, new tier)], biggest moves first."""
+    a, b = old.get("heroes") or {}, new.get("heroes") or {}
+    rank = {t: i for i, t in enumerate(TIERS)}
+    out = [(s, a[s].get("tier", "?"), b[s].get("tier", "?")) for s in b
+           if s in a and a[s].get("tier") != b[s].get("tier")]
+    out.sort(key=lambda t: -abs(rank.get(t[1], 3) - rank.get(t[2], 3)))
+    return out
 
 
 def _ago(delta: timedelta) -> str:

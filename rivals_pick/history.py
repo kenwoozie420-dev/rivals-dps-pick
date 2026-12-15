@@ -24,14 +24,36 @@ class History:
                 except ValueError:
                     continue
 
-    def record(self, played: str | None, won: bool, allies: list[str], enemies: list[str], bans: list[str],
-               enemy_style: str) -> dict:
+    def record(self, played: str | None, won: bool | None, allies: list[str], enemies: list[str], bans: list[str],
+               enemy_style: str, mode: str | None = None, map_name: str | None = None, auto: bool = False) -> dict:
+        """Save one match. won=None means the result isn't known yet (saved automatically); set it later
+        with set_result."""
         m = {"t": int(time.time()), "played": played, "won": won, "allies": allies, "enemies": enemies,
              "bans": bans, "style": enemy_style}
+        if mode:
+            m["mode"] = mode
+        if map_name:
+            m["map"] = map_name
+        if auto:
+            m["auto"] = True
         self.matches.append(m)
         with self.path.open("a", encoding="utf-8") as f:
             f.write(json.dumps(m) + "\n")
         return m
+
+    def set_result(self, index: int, won: bool | None):
+        """Change the result of a saved match (index into self.matches) and rewrite the file."""
+        self.matches[index]["won"] = won
+        self._rewrite()
+
+    def _rewrite(self):
+        tmp = self.path.with_suffix(".jsonl.tmp")
+        tmp.write_text("".join(json.dumps(m) + "\n" for m in self.matches), encoding="utf-8")
+        tmp.replace(self.path)
+
+    def recent(self, n: int = 10) -> list[tuple[int, dict]]:
+        """The last n matches, newest first, with their index."""
+        return [(i, self.matches[i]) for i in range(len(self.matches) - 1, max(-1, len(self.matches) - 1 - n), -1)]
 
     def reset(self):
         """Delete all saved matches (keeps a .bak copy of the old file)."""
@@ -40,7 +62,8 @@ class History:
         self.matches = []
 
     def hero_record(self, slug: str, since: int = 0) -> tuple[int, int]:
-        ms = [m for m in self.matches if m.get("played") == slug and m.get("t", 0) >= since]
+        ms = [m for m in self.matches if m.get("played") == slug and m.get("t", 0) >= since
+              and m.get("won") is not None]
         w = sum(1 for m in ms if m["won"])
         return w, len(ms) - w
 
@@ -52,14 +75,19 @@ class History:
         """Totals, per hero and per enemy comp style, best first."""
         by_hero: dict[str, list[int]] = defaultdict(lambda: [0, 0])
         by_style: dict[str, list[int]] = defaultdict(lambda: [0, 0])
-        for m in self.matches:
+        by_map: dict[str, list[int]] = defaultdict(lambda: [0, 0])
+        done = [m for m in self.matches if m.get("won") is not None]
+        for m in done:
             idx = 0 if m["won"] else 1
             if m.get("played"):
                 by_hero[m["played"]][idx] += 1
             by_style[m.get("style") or "Unknown"][idx] += 1
+            if m.get("map") or m.get("mode"):
+                by_map[m.get("map") or m["mode"].capitalize()][idx] += 1
         order = lambda d: sorted(d.items(), key=lambda kv: (-(kv[1][0] + kv[1][1]), -kv[1][0]))
-        wins = sum(1 for m in self.matches if m["won"])
-        return {"wins": wins, "losses": len(self.matches) - wins, "heroes": order(by_hero), "styles": order(by_style)}
+        wins = sum(1 for m in done if m["won"])
+        return {"wins": wins, "losses": len(done) - wins, "heroes": order(by_hero), "styles": order(by_style),
+                "maps": order(by_map), "unknown": len(self.matches) - len(done)}
 
 
 def comp_style(label: str) -> str:

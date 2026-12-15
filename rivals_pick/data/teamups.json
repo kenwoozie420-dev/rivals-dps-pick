@@ -1,0 +1,790 @@
+{
+ "_comment": "Season 11.5 Team-Ups (pairs: first hero is the anchor). Source: rivalsdex.com/team-ups, checked 2026-12-15. 'deadpool' means any of the three Deadpool roles. Edit freely; delete this file in the data folder to get the bundled one back.",
+ "season": "11.5",
+ "teamups": [
+  {
+   "name": "Hel-Yeah, Honey",
+   "heroes": [
+    "hela",
+    "deadpool"
+   ]
+  },
+  {
+   "name": "Abyssal Flames",
+   "heroes": [
+    "phoenix",
+    "venom"
+   ]
+  },
+  {
+   "name": "Allied Agents",
+   "heroes": [
+    "hawkeye",
+    "black-widow"
+   ]
+  },
+  {
+   "name": "Ammo Overload",
+   "heroes": [
+    "rocket-raccoon",
+    "the-punisher"
+   ]
+  },
+  {
+   "name": "Asgardians of the Galaxy",
+   "heroes": [
+    "star-lord",
+    "angela"
+   ]
+  },
+  {
+   "name": "Atlas Bond",
+   "heroes": [
+    "white-fox",
+    "luna-snow"
+   ]
+  },
+  {
+   "name": "Bestial Hunt",
+   "heroes": [
+    "daredevil",
+    "the-punisher"
+   ]
+  },
+  {
+   "name": "Binding Ties",
+   "heroes": [
+    "spider-man",
+    "black-cat"
+   ]
+  },
+  {
+   "name": "Blade of Khonshu",
+   "heroes": [
+    "moon-knight",
+    "blade"
+   ]
+  },
+  {
+   "name": "Blast Slash",
+   "heroes": [
+    "cyclops",
+    "wolverine"
+   ]
+  },
+  {
+   "name": "Bleed For Battle",
+   "heroes": [
+    "captain-america",
+    "blade"
+   ]
+  },
+  {
+   "name": "Blood Leech",
+   "heroes": [
+    "blade",
+    "venom"
+   ]
+  },
+  {
+   "name": "Blood Moon",
+   "heroes": [
+    "elsa-bloodstone",
+    "moon-knight"
+   ]
+  },
+  {
+   "name": "Bubble Buddies",
+   "heroes": [
+    "jeff-the-land-shark",
+    "groot"
+   ]
+  },
+  {
+   "name": "Burning Bullets",
+   "heroes": [
+    "phoenix",
+    "black-widow"
+   ]
+  },
+  {
+   "name": "Chain of Cyttorak",
+   "heroes": [
+    "doctor-strange",
+    "magik"
+   ]
+  },
+  {
+   "name": "Chaos Collision",
+   "heroes": [
+    "scarlet-witch",
+    "the-hood"
+   ]
+  },
+  {
+   "name": "Chilling Charisma",
+   "heroes": [
+    "luna-snow",
+    "namor"
+   ]
+  },
+  {
+   "name": "Circle of Life",
+   "heroes": [
+    "hela",
+    "phoenix"
+   ]
+  },
+  {
+   "name": "Clobberin' Research Dept.",
+   "heroes": [
+    "the-thing",
+    "mister-fantastic"
+   ]
+  },
+  {
+   "name": "Comprehensive Defense",
+   "heroes": [
+    "iron-fist",
+    "daredevil"
+   ]
+  },
+  {
+   "name": "Cosmic Cyclone",
+   "heroes": [
+    "storm",
+    "adam-warlock"
+   ]
+  },
+  {
+   "name": "Damisa-Yao",
+   "heroes": [
+    "storm",
+    "black-panther"
+   ]
+  },
+  {
+   "name": "Deep Wrath",
+   "heroes": [
+    "namor",
+    "hela"
+   ]
+  },
+  {
+   "name": "Devilish Affair",
+   "heroes": [
+    "black-widow",
+    "daredevil"
+   ]
+  },
+  {
+   "name": "Dimensional Shortcut",
+   "heroes": [
+    "magik",
+    "black-panther"
+   ]
+  },
+  {
+   "name": "Divine Armory",
+   "heroes": [
+    "angela",
+    "thor"
+   ]
+  },
+  {
+   "name": "Duality Dance",
+   "heroes": [
+    "adam-warlock",
+    "luna-snow"
+   ]
+  },
+  {
+   "name": "ESU Alumnus",
+   "heroes": [
+    "spider-man",
+    "squirrel-girl"
+   ]
+  },
+  {
+   "name": "Expert Instinct",
+   "heroes": [
+    "elsa-bloodstone",
+    "winter-soldier"
+   ]
+  },
+  {
+   "name": "Explosive Entanglement",
+   "heroes": [
+    "magneto",
+    "rogue"
+   ]
+  },
+  {
+   "name": "Fantastic Amplifier",
+   "heroes": [
+    "rocket-raccoon",
+    "mister-fantastic"
+   ]
+  },
+  {
+   "name": "Favorable Odds",
+   "heroes": [
+    "magneto",
+    "gambit"
+   ]
+  },
+  {
+   "name": "Feast of Fangs",
+   "heroes": [
+    "wolverine",
+    "dracula"
+   ]
+  },
+  {
+   "name": "Feline Alliance",
+   "heroes": [
+    "black-panther",
+    "black-cat"
+   ]
+  },
+  {
+   "name": "Fiery Sparks",
+   "heroes": [
+    "jubilee",
+    "human-torch"
+   ]
+  },
+  {
+   "name": "First Family",
+   "heroes": [
+    "mister-fantastic",
+    "invisible-woman"
+   ]
+  },
+  {
+   "name": "Flawless Design",
+   "heroes": [
+    "ultron",
+    "adam-warlock"
+   ]
+  },
+  {
+   "name": "Flora Munitions",
+   "heroes": [
+    "groot",
+    "star-lord"
+   ]
+  },
+  {
+   "name": "Frozen Haven",
+   "heroes": [
+    "luna-snow",
+    "cloak-dagger"
+   ]
+  },
+  {
+   "name": "Gamma Charge",
+   "heroes": [
+    "bruce-banner",
+    "iron-man"
+   ]
+  },
+  {
+   "name": "Gamma Fastball",
+   "heroes": [
+    "wolverine",
+    "bruce-banner"
+   ]
+  },
+  {
+   "name": "Gamma Maelstrom",
+   "heroes": [
+    "bruce-banner",
+    "doctor-strange"
+   ]
+  },
+  {
+   "name": "Gamma Monstro",
+   "heroes": [
+    "bruce-banner",
+    "namor"
+   ]
+  },
+  {
+   "name": "Gods of Thunder",
+   "heroes": [
+    "thor",
+    "storm"
+   ]
+  },
+  {
+   "name": "Guardian of the Deep",
+   "heroes": [
+    "venom",
+    "jeff-the-land-shark"
+   ]
+  },
+  {
+   "name": "Gumbo Chimichangas",
+   "heroes": [
+    "gambit",
+    "deadpool"
+   ]
+  },
+  {
+   "name": "Hel Tendrils",
+   "heroes": [
+    "venom",
+    "hela"
+   ]
+  },
+  {
+   "name": "Hellfire Sparks",
+   "heroes": [
+    "the-hood",
+    "jubilee"
+   ]
+  },
+  {
+   "name": "Hex Fireworks",
+   "heroes": [
+    "jubilee",
+    "scarlet-witch"
+   ]
+  },
+  {
+   "name": "Hive Mind",
+   "heroes": [
+    "venom",
+    "gorr"
+   ]
+  },
+  {
+   "name": "Hope & Soul",
+   "heroes": [
+    "magik",
+    "nightcrawler"
+   ]
+  },
+  {
+   "name": "Iced Out Diamond",
+   "heroes": [
+    "luna-snow",
+    "emma-frost"
+   ]
+  },
+  {
+   "name": "Iron & Stone",
+   "heroes": [
+    "the-thing",
+    "iron-fist"
+   ]
+  },
+  {
+   "name": "Jaws of Fate",
+   "heroes": [
+    "jeff-the-land-shark",
+    "storm"
+   ]
+  },
+  {
+   "name": "Kinetic Kin",
+   "heroes": [
+    "gambit",
+    "cyclops"
+   ]
+  },
+  {
+   "name": "Kumiho Palm",
+   "heroes": [
+    "white-fox",
+    "iron-fist"
+   ]
+  },
+  {
+   "name": "Light & Dark Darts",
+   "heroes": [
+    "cloak-dagger",
+    "psylocke"
+   ]
+  },
+  {
+   "name": "Loudmouth Mercs",
+   "heroes": [
+    "deadpool",
+    "elsa-bloodstone"
+   ]
+  },
+  {
+   "name": "Lucky Loan",
+   "heroes": [
+    "black-cat",
+    "white-fox"
+   ]
+  },
+  {
+   "name": "Luminous Moon",
+   "heroes": [
+    "cloak-dagger",
+    "moon-knight"
+   ]
+  },
+  {
+   "name": "Magnetic Resonance",
+   "heroes": [
+    "emma-frost",
+    "magneto"
+   ]
+  },
+  {
+   "name": "Mammalian Bond",
+   "heroes": [
+    "squirrel-girl",
+    "rocket-raccoon"
+   ]
+  },
+  {
+   "name": "Mental Projection",
+   "heroes": [
+    "emma-frost",
+    "psylocke"
+   ]
+  },
+  {
+   "name": "Metallic Chaos",
+   "heroes": [
+    "scarlet-witch",
+    "magneto"
+   ]
+  },
+  {
+   "name": "Moonlit Slash",
+   "heroes": [
+    "cloak-dagger",
+    "hawkeye"
+   ]
+  },
+  {
+   "name": "Mr. & Mrs. X",
+   "heroes": [
+    "gambit",
+    "rogue"
+   ]
+  },
+  {
+   "name": "Mr. Pool's Interdimensional Toy Box",
+   "heroes": [
+    "deadpool",
+    "jeff-the-land-shark"
+   ]
+  },
+  {
+   "name": "New Moon's Shadow",
+   "heroes": [
+    "moon-knight",
+    "the-hood"
+   ]
+  },
+  {
+   "name": "Oblivion Shroud",
+   "heroes": [
+    "the-hood",
+    "cloak-dagger"
+   ]
+  },
+  {
+   "name": "Odin's Unacknowledged",
+   "heroes": [
+    "loki",
+    "angela"
+   ]
+  },
+  {
+   "name": "Pair of Threes",
+   "heroes": [
+    "gambit",
+    "wolverine"
+   ]
+  },
+  {
+   "name": "Parker Power-Up",
+   "heroes": [
+    "peni-parker",
+    "spider-man"
+   ]
+  },
+  {
+   "name": "Planet X Pals",
+   "heroes": [
+    "groot",
+    "rocket-raccoon"
+   ]
+  },
+  {
+   "name": "Prehistoric Trap",
+   "heroes": [
+    "devil-dinosaur",
+    "elsa-bloodstone"
+   ]
+  },
+  {
+   "name": "Primal Punishment",
+   "heroes": [
+    "the-punisher",
+    "devil-dinosaur"
+   ]
+  },
+  {
+   "name": "Protective Siblings",
+   "heroes": [
+    "rogue",
+    "nightcrawler"
+   ]
+  },
+  {
+   "name": "Psionic Fox",
+   "heroes": [
+    "psylocke",
+    "white-fox"
+   ]
+  },
+  {
+   "name": "Psionic Vortex",
+   "heroes": [
+    "invisible-woman",
+    "doctor-strange"
+   ]
+  },
+  {
+   "name": "Ragnarok Rebirth",
+   "heroes": [
+    "hela",
+    "thor"
+   ]
+  },
+  {
+   "name": "Ragnarök",
+   "heroes": [
+    "hela",
+    "gorr"
+   ]
+  },
+  {
+   "name": "Rocket Network",
+   "heroes": [
+    "rocket-raccoon",
+    "peni-parker"
+   ]
+  },
+  {
+   "name": "Savage Slam",
+   "heroes": [
+    "captain-america",
+    "bruce-banner"
+   ]
+  },
+  {
+   "name": "Senbonzakura Strike",
+   "heroes": [
+    "psylocke",
+    "hawkeye"
+   ]
+  },
+  {
+   "name": "Slim and Red",
+   "heroes": [
+    "phoenix",
+    "cyclops"
+   ]
+  },
+  {
+   "name": "Sorcerers Supreme",
+   "heroes": [
+    "doctor-strange",
+    "scarlet-witch"
+   ]
+  },
+  {
+   "name": "SP//DR Sync",
+   "heroes": [
+    "peni-parker",
+    "ultron"
+   ]
+  },
+  {
+   "name": "Sparkling Staff",
+   "heroes": [
+    "jubilee",
+    "gambit"
+   ]
+  },
+  {
+   "name": "Spirit Breaker",
+   "heroes": [
+    "mantis",
+    "emma-frost"
+   ]
+  },
+  {
+   "name": "Squirrel Missile",
+   "heroes": [
+    "iron-man",
+    "squirrel-girl"
+   ]
+  },
+  {
+   "name": "Star Blossom",
+   "heroes": [
+    "star-lord",
+    "mantis"
+   ]
+  },
+  {
+   "name": "Star-Soul",
+   "heroes": [
+    "adam-warlock",
+    "star-lord"
+   ]
+  },
+  {
+   "name": "Stark Protocol",
+   "heroes": [
+    "iron-man",
+    "ultron"
+   ]
+  },
+  {
+   "name": "Stars Aligned",
+   "heroes": [
+    "winter-soldier",
+    "captain-america"
+   ]
+  },
+  {
+   "name": "Storming Ignition",
+   "heroes": [
+    "storm",
+    "human-torch"
+   ]
+  },
+  {
+   "name": "Surf & Turf",
+   "heroes": [
+    "jeff-the-land-shark",
+    "devil-dinosaur"
+   ]
+  },
+  {
+   "name": "Symbiote Bond",
+   "heroes": [
+    "venom",
+    "spider-man"
+   ]
+  },
+  {
+   "name": "Telekinetic Beatdown",
+   "heroes": [
+    "rogue",
+    "phoenix"
+   ]
+  },
+  {
+   "name": "Thunder Overdrive",
+   "heroes": [
+    "thor",
+    "iron-man"
+   ]
+  },
+  {
+   "name": "Timeless Veterans",
+   "heroes": [
+    "the-punisher",
+    "winter-soldier"
+   ]
+  },
+  {
+   "name": "Two-In-One",
+   "heroes": [
+    "human-torch",
+    "the-thing"
+   ]
+  },
+  {
+   "name": "Unbreakable Forces",
+   "heroes": [
+    "invisible-woman",
+    "the-thing"
+   ]
+  },
+  {
+   "name": "United Siblings",
+   "heroes": [
+    "human-torch",
+    "invisible-woman"
+   ]
+  },
+  {
+   "name": "Vampiric Kin",
+   "heroes": [
+    "blade",
+    "jubilee"
+   ]
+  },
+  {
+   "name": "Vampiric Verses",
+   "heroes": [
+    "doctor-strange",
+    "dracula"
+   ]
+  },
+  {
+   "name": "Vibranium Mech",
+   "heroes": [
+    "black-panther",
+    "peni-parker"
+   ]
+  },
+  {
+   "name": "Vibrant Vitality",
+   "heroes": [
+    "mantis",
+    "loki"
+   ]
+  },
+  {
+   "name": "Villain's Illusion",
+   "heroes": [
+    "hela",
+    "loki"
+   ]
+  },
+  {
+   "name": "Vitality Pact",
+   "heroes": [
+    "adam-warlock",
+    "mantis"
+   ]
+  },
+  {
+   "name": "Void Pentagram",
+   "heroes": [
+    "the-hood",
+    "magik"
+   ]
+  },
+  {
+   "name": "Voltaic Union",
+   "heroes": [
+    "thor",
+    "captain-america"
+   ]
+  },
+  {
+   "name": "Wild Wall",
+   "heroes": [
+    "mantis",
+    "groot"
+   ]
+  }
+ ]
+}

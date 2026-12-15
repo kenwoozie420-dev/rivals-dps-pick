@@ -1,0 +1,30 @@
+{
+ "_comment": "Competitive maps by mode (esports.gg map guide, Aug 2026) and rough per-mode nudges by hero tag. The nudges are hand-written guesses: edit freely. A bonus is added to a hero's score once per matching tag.",
+ "modes": {
+  "convoy": {"name": "Convoy", "tags": {"poke": 0.3, "hitscan": 0.2, "flyer": 0.15, "melee": -0.15},
+             "why": "long sightlines on the payload"},
+  "domination": {"name": "Domination", "tags": {"brawl": 0.3, "sustain": 0.2, "melee": 0.15, "poke": -0.15},
+                 "why": "close fights on the point"},
+  "convergence": {"name": "Convergence", "tags": {"dive": 0.25, "flyer": 0.15, "zone": 0.15},
+                  "why": "split point, then payload: mobility pays off"}
+ },
+ "maps": [
+  {"name": "Central Park", "mode": "convergence"},
+  {"name": "Hall of Djalia", "mode": "convergence"},
+  {"name": "Heart of Heaven", "mode": "convergence"},
+  {"name": "Lower Manhattan", "mode": "convergence"},
+  {"name": "Shin-Shibuya", "mode": "convergence"},
+  {"name": "Symbiotic Surface", "mode": "convergence"},
+  {"name": "Arakko", "mode": "convoy"},
+  {"name": "Museum of Contemplation", "mode": "convoy"},
+  {"name": "Midtown", "mode": "convoy"},
+  {"name": "Thebes", "mode": "convoy"},
+  {"name": "Spider-Islands", "mode": "convoy"},
+  {"name": "Yggdrasill Path", "mode": "convoy"},
+  {"name": "Krakoa", "mode": "domination"},
+  {"name": "Hell's Heaven", "mode": "domination"},
+  {"name": "Birnin T'Challa", "mode": "domination"},
+  {"name": "Celestial Husk", "mode": "domination"},
+  {"name": "Royal Palace", "mode": "domination"}
+ ]
+}

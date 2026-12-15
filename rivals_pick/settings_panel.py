@@ -411,10 +411,15 @@ class SettingsPanel(QFrame):
         self.refresh_pool()
 
     def _stats(self):
-        page, lay = _page("My stats", "After a match, click the hero you played in Best picks, then Won or Lost. "
-                                      "After 3+ games on a hero, your record nudges its score.")
+        page, lay = _page("My stats", "After a match, press Won or Lost (in the app, or right-click the top overlay). "
+                                      "A match you leave without a result is saved anyway when a new one starts: "
+                                      "set its result below. After 3+ games on a hero, your record nudges its score.")
         self.stats_label = QLabel(textFormat=Qt.RichText, wordWrap=True)
         lay.addWidget(self.stats_label)
+        lay.addWidget(QLabel("<b>Last matches</b>", textFormat=Qt.RichText))
+        self.recent_box = QVBoxLayout()
+        self.recent_box.setSpacing(4)
+        lay.addLayout(self.recent_box)
         self.reset_btn = QPushButton("Reset stats")
         self.reset_btn.clicked.connect(lambda: self.w.reset_stats() and self.refresh_stats())
         lay.addWidget(self.reset_btn, 0, Qt.AlignLeft)
@@ -441,14 +446,59 @@ class SettingsPanel(QFrame):
                 f"{pct(s['wins'], s['losses'])}</p>"]
         html.append(table("Per hero (profile + logged)", combined[:20]))
         html.append(table("Against enemy comps", s["styles"][:10]))
+        html.append(table("Per map / mode", s["maps"][:12]))
+        if s["unknown"]:
+            html.append(f"<p style='color:#ffb020'>{s['unknown']} saved matches have no result yet.</p>")
         if prof:
             html.append(table("Imported from your rivalsdata profile",
                               sorted(((name(k), v) for k, v in prof.items()), key=lambda kv: -sum(kv[1]))))
         self.stats_label.setText("".join(html))
-        self.reset_btn.setEnabled(bool(total or prof))
+        self.reset_btn.setEnabled(bool(total or prof or w.history.matches))
+        self._draw_recent_matches()
+
+    def _draw_recent_matches(self):
+        import time as _t
+        w = self.w
+        while self.recent_box.count():
+            item = self.recent_box.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+        name = lambda slug: w.by_slug.get(slug, {"name": slug})["name"]
+        rows = w.history.recent(10)
+        if not rows:
+            self.recent_box.addWidget(QLabel("No matches yet.", objectName="sub"))
+        for i, m in rows:
+            row = QWidget()
+            hl = QHBoxLayout(row)
+            hl.setContentsMargins(0, 0, 0, 0)
+            when = _t.strftime("%d %b %H:%M", _t.localtime(m.get("t", 0)))
+            where = m.get("map") or (m.get("mode") or "").capitalize()
+            res = {True: "<span style='color:#7be3a6'>W</span>", False: "<span style='color:#ff8a95'>L</span>",
+                   None: "<span style='color:#ffb020'>?</span>"}[m.get("won")]
+            text = (f"<b>{res}</b>&nbsp; {when}" + (f" · {where}" if where else "")
+                    + (f" · played <b>{name(m['played'])}</b>" if m.get("played") else "")
+                    + f"<br><span style='color:#8a8f98'>vs {', '.join(name(x) for x in m.get('enemies', []))}</span>")
+            hl.addWidget(QLabel(text, textFormat=Qt.RichText, wordWrap=True), 1)
+            for label, val in (("W", True), ("L", False)):
+                b = QPushButton(label)
+                b.setFixedWidth(30)
+                b.setCheckable(True)
+                b.setChecked(m.get("won") is val)
+                b.setToolTip("Set the result of this match")
+                b.clicked.connect(lambda _=False, i=i, val=val: self._set_result(i, val))
+                hl.addWidget(b)
+            self.recent_box.addWidget(row)
+
+    def _set_result(self, index: int, won: bool):
+        m = self.w.history.matches[index]
+        self.w.history.set_result(index, None if m.get("won") is won else won)
+        self.w.update_results()
+        self.refresh_stats()
 
     def _meta(self):
-        page, lay = _page("Meta data", "Win, pick and ban rates come from rivalsdata.com and refresh every 12 hours. "
+        page, lay = _page("Meta data", "Win, pick and ban rates come from rivalsdata.com. While the app runs it checks every hour and downloads "
+                                       "new numbers every 6 hours, so a patch shows up the same day; tier changes are "
+                                       "shown on the overlay. "
                                        "If the site can't be reached, the last saved data is used.")
         self.meta_label = QLabel(objectName="sub", wordWrap=True)
         lay.addWidget(self.meta_label)
@@ -477,8 +527,8 @@ class SettingsPanel(QFrame):
 
     def _about(self):
         page, lay = _page("About", "Rivals DPS Pick suggests heroes against the enemy comp from public meta stats. "
-                                   "Everything is typed or clicked by you: it never reads the game's memory, network "
-                                   "or screen.<br><br>Data: rivalsdata.com. Not affiliated with NetEase or Marvel.")
+                                   "Teams are typed or clicked by you, or read from your screen when you turn on Tab "
+                                   "scoreboard reading. It never reads the game's memory, files or network.<br><br>Data: rivalsdata.com. Not affiliated with NetEase or Marvel.")
         lay.addStretch(1)
         return page
 

@@ -101,3 +101,59 @@ def test_personal_record_bonus(tmp_path):
     base = {s.slug: s.score for s in engine.suggest(heroes, meta, [], [], top=60)}
     res = {s.slug: s for s in engine.suggest(heroes, meta, [], [], top=60, personal={"storm": (1.0, 3, 0)})}
     assert res["storm"].score == base["storm"] + 1.0 and "you: 3W 0L" in res["storm"].reasons
+
+
+def test_teamups_load_and_match(tmp_path):
+    heroes, _ = heroes_and_meta(tmp_path)
+    ups = data_store.load_teamups(heroes)
+    assert len(ups) >= 100  # every bundled pair resolves to known heroes
+    assert ("Abyssal Flames", "venom") in engine.teamups_with("phoenix", ["venom", "luna-snow"], ups)
+    assert ("Abyssal Flames", "phoenix") in engine.teamups_with("venom", ["phoenix"], ups)
+    # any Deadpool role counts for "deadpool"
+    assert any(n == "Hel-Yeah, Honey" for n, _ in engine.teamups_with("hela", ["tankpool"], ups))
+    active = engine.active_teamups(["hela", "thor", "mantis"], ups)
+    assert ("Ragnarok Rebirth", ["hela", "thor"]) in active
+
+
+def test_teamup_bonus_lifts_partner(tmp_path):
+    heroes, meta = heroes_and_meta(tmp_path)
+    ups = data_store.load_teamups(heroes)
+    plain = {s.slug: s.score for s in engine.suggest(heroes, meta, [], [], ["venom"], top=None)}
+    boosted = engine.suggest(heroes, meta, [], [], ["venom"], top=None, teamups=ups)
+    ph = next(s for s in boosted if s.slug == "phoenix")
+    assert ph.score > plain["phoenix"]
+    assert any("Abyssal Flames" in r for r in ph.reasons)
+
+
+def test_mode_bonus(tmp_path):
+    heroes, meta = heroes_and_meta(tmp_path)
+    modes = data_store.load_maps()["modes"]
+    by = {h["slug"]: h for h in heroes}
+    assert engine.mode_bonus(by["the-punisher"], modes["convoy"])[0] > 0
+    assert engine.mode_bonus(by["the-punisher"], modes["domination"])[0] < 0
+    assert engine.mode_bonus(by["the-punisher"], None) == (0.0, [])
+    maps = data_store.load_maps()["maps"]
+    assert {m["mode"] for m in maps} == set(modes)
+
+
+def test_counter_for_one_enemy(tmp_path):
+    heroes, meta = heroes_and_meta(tmp_path)
+    slug, reasons = engine.counter_for(heroes, meta, "hela")
+    hero = next(h for h in heroes if h["slug"] == slug)
+    assert "hela" in hero.get("strong_vs", []) or set(hero.get("strong_vs_tags", [])) & {"poke", "hitscan", "burst"}
+    # a hero from your pool wins when it counters at all
+    pool_pick, _ = engine.counter_for(heroes, meta, "hela", pool=["psylocke"])
+    assert pool_pick == "psylocke"
+    # banned heroes are never suggested
+    assert engine.counter_for(heroes, meta, "hela", blocked={slug})[0] != slug
+    assert engine.counter_for(heroes, meta, "nobody") is None
+
+
+def test_switch_advice(tmp_path):
+    S = engine.Suggestion
+    ranked = [S("a", "A", 3.0, 0, 0), S("b", "B", 1.5, 0, 0), S("c", "C", 2.5, 0, 0)]
+    assert engine.switch_advice(ranked, "b") == ("a", 1.5)
+    assert engine.switch_advice(ranked, "c") is None  # within the margin
+    assert engine.switch_advice(ranked, "a") is None
+    assert engine.switch_advice(ranked, None) is None
+    assert engine.switch_advice(ranked, "zzz") is None
