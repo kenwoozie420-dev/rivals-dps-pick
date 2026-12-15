@@ -51,3 +51,16 @@ def give_back(hwnd: int):
     if _prev_hwnd:
         _user32().SetForegroundWindow(_prev_hwnd)
         _prev_hwnd = 0
+
+
+def bring_to_top(hwnd: int):
+    """Put the window above everything, the game included, without taking the keyboard."""
+    if not sys.platform.startswith("win") or not hwnd:
+        return
+    HWND_TOPMOST = -1
+    SWP_NOSIZE, SWP_NOMOVE, SWP_NOACTIVATE, SWP_SHOWWINDOW = 0x1, 0x2, 0x10, 0x40
+    import ctypes
+    u = _user32()
+    u.SetWindowPos.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                               ctypes.c_int, ctypes.c_uint]
+    u.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_SHOWWINDOW)

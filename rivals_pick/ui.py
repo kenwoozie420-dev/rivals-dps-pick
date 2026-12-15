@@ -748,8 +748,14 @@ class Window(QMainWindow):
             self.hide()
         else:
             self.showNormal()
-            self.raise_()
-            self.activateWindow()
+            if self.overlay.isChecked():
+                # over the game, without stealing its keyboard
+                self._apply_no_activate()
+                winfocus.bring_to_top(int(self.winId()))
+                QTimer.singleShot(150, lambda: winfocus.bring_to_top(int(self.winId())))
+            else:
+                self.raise_()
+                self.activateWindow()
             self.search.setFocus()
 
     def set_step(self, key: str):
@@ -1240,6 +1246,8 @@ class Window(QMainWindow):
                 self.mini.move(geo.center().x() - 200, geo.top() + 12)
             self.update_results()
             self.mini.show()
+            winfocus.set_no_activate(int(self.mini.winId()), True)
+            winfocus.bring_to_top(int(self.mini.winId()))
         else:
             self.mini.hide()
 
