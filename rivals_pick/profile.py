@@ -60,6 +60,36 @@ def fetch_profile(uid: str, timeout: float = 15) -> dict:
     return prof
 
 
+_MATCHES = re.compile(r"(\d[\d,.]*)\s*(?:matches|games|played|meciuri)", re.I)
+
+
+def heroes_in_text(text: str, heroes: list[dict], limit: int = 12) -> list[tuple[str, int | None]]:
+    """Find heroes in text copied from a profile page (Ctrl+A, Ctrl+C in the browser).
+
+    Returns [(slug, matches or None)], most played first when match counts are found next to
+    the names, otherwise in the order the page lists them (profile pages list most played first).
+    """
+    norm = lambda x: re.sub(r"\s+", " ", x.replace("&amp;", "&")).strip().lower()
+    low = norm(text)
+    names = sorted(((norm(h["name"]), h["slug"]) for h in heroes), key=lambda t: -len(t[0]))
+    found: dict[str, tuple[int, int | None]] = {}
+    taken: list[tuple[int, int]] = []
+    for name, slug in names:
+        for m in re.finditer(r"(?<![a-z])" + re.escape(name) + r"(?![a-z])", low):
+            a, b = m.span()
+            if any(a < y and x < b for x, y in taken):  # inside a longer name ("The Thing" vs "Thing")
+                continue
+            taken.append((a, b))
+            if slug not in found:
+                cnt = _MATCHES.search(low[b:b + 80])
+                n = int(re.sub(r"[,.]", "", cnt.group(1))) if cnt else None
+                found[slug] = (a, n)
+    order = sorted(found.items(), key=lambda kv: kv[1][0])
+    if sum(1 for _, (_, n) in order if n) >= max(2, len(order) // 2):
+        order.sort(key=lambda kv: -(kv[1][1] or 0))
+    return [(slug, n) for slug, (_, n) in order[:limit]]
+
+
 class Settings:
     """Small JSON settings file: profile UID, cached profile, hero pool."""
 

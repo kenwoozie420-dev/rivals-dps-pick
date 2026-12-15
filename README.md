@@ -35,6 +35,7 @@
 | New match | **New match** button or **Ctrl+R** |
 | Mini overlay (top 3 only) | ⚙ → **Mini overlay**. Drag it anywhere, double-click to open the full app |
 | Log a result | Click the hero you played (▶ played), then **Won** / **Lost** |
+| Fill your ★ pool from rivalsdata | ⚙ → **Import hero pool…**: open your profile in the browser, Ctrl+A, Ctrl+C, paste, **Detect** |
 | See or reset your record | ⚙ → **My stats…** (per hero and per enemy comp type, **Reset stats** button) |
 
 Short names work when typing: `sl` Star-Lord, `ws` Winter Soldier, `cnd` Cloak & Dagger,

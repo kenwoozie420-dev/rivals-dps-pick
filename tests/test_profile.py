@@ -35,3 +35,24 @@ def test_pool_boost_and_filter(tmp_path):
     assert "in your hero pool" in boosted["squirrel-girl"].reasons
     only = engine.suggest(heroes, meta, [], [], top=50, pool=["squirrel-girl", "hela"], only_pool=True)
     assert {s.slug for s in only} == {"squirrel-girl", "hela"}
+
+
+def _heroes():
+    import json
+    from rivals_pick.data_store import PACKAGE_DATA
+    return json.loads((PACKAGE_DATA / "heroes.json").read_text(encoding="utf-8"))["heroes"]
+
+
+def test_heroes_in_text_by_match_count():
+    from rivals_pick.profile import heroes_in_text
+    text = ("Top heroes\nStorm\n12 matches\n58% WR\nThe Thing\n40 matches\n"
+            "Cloak &amp; Dagger\n7 matches\nThing\n")
+    got = heroes_in_text(text, _heroes())
+    assert [s for s, _ in got] == ["the-thing", "storm", "cloak-dagger"]
+    assert got[0][1] == 40
+
+
+def test_heroes_in_text_order_without_counts():
+    from rivals_pick.profile import heroes_in_text
+    got = heroes_in_text("Most played: Hela, Magik, Star-Lord. Hela again", _heroes())
+    assert [s for s, _ in got] == ["hela", "magik", "star-lord"]

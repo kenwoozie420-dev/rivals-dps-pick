@@ -235,3 +235,14 @@ def test_reset_stats(window):
     assert w.reset_stats(confirm=False)
     assert w.history.matches == [] and not w.history.path.exists()
     assert w.history.path.with_suffix(".jsonl.bak").exists()
+
+
+def test_pool_import_from_text_and_history(window):
+    w = window
+    for _ in range(3):
+        w.set_played("psylocke")
+        w.record_result(True)
+    cands = w.pool_candidates("Hela 30 matches  Magik 20 matches")
+    assert [s for s, _ in cands] == ["hela", "magik", "psylocke"]
+    w.apply_pool([s for s, _ in cands], replace=True)
+    assert w.settings.pool == ["hela", "magik", "psylocke"]

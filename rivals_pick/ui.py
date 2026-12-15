@@ -13,7 +13,7 @@ from PySide6.QtCore import QEvent, QObject, QPoint, QSize, Qt, QTimer, QUrl, Sig
 from PySide6.QtGui import (QAction, QActionGroup, QColor, QDesktopServices, QFont, QIcon, QImage, QKeySequence, QLinearGradient, QPainter, QPainterPath,
                            QPen, QPixmap, QShortcut)
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
-                               QDialog, QInputDialog, QLineEdit, QMainWindow, QMenu, QMessageBox, QPushButton, QScrollArea, QSlider, QToolButton, QVBoxLayout,
+                               QDialog, QInputDialog, QLineEdit, QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSlider, QToolButton, QVBoxLayout,
                                QWidget)
 
 from . import __version__, data_store, engine, history, hotkey, portraits, profile, scraper, updater
@@ -414,6 +414,7 @@ class Window(QMainWindow):
             self.key_actions[k] = a
         menu.addSeparator()
         menu.addAction("My stats…", self.show_stats)
+        menu.addAction("Import hero pool…", self.import_pool)
         menu.addAction("Refresh meta now", lambda: self.refresh_meta(force=True))
         menu.addAction("Check for app updates", lambda: self.check_updates(silent=False))
         menu.addAction("Change rivalsdata profile…", self.ask_profile)
@@ -1107,6 +1108,79 @@ class Window(QMainWindow):
     def toggle_pool(self, slug: str):
         self.settings.toggle_pool(slug)
         self.redraw()
+
+    def pool_candidates(self, text: str) -> list[tuple[str, str]]:
+        """(slug, reason) from pasted profile text, then heroes you logged 3+ games on."""
+        out = [(slug, f"{n} matches on profile" if n else "on profile")
+               for slug, n in profile.heroes_in_text(text, self.heroes)] if text.strip() else []
+        seen = {s for s, _ in out}
+        for slug, (w, l) in self.history.summary()["heroes"]:
+            if slug not in seen and slug in self.by_slug and w + l >= 3:
+                out.append((slug, f"you logged {w}W {l}L"))
+        return out
+
+    def apply_pool(self, slugs: list[str], replace: bool):
+        if replace:
+            self.settings.pool.clear()
+        for s in slugs:
+            if s not in self.settings.pool:
+                self.settings.pool.append(s)
+        self.settings.save()
+        self.redraw()
+        self.hint.setText(f"Hero pool: {len(self.settings.pool)} heroes")
+
+    def import_pool(self):
+        d = QDialog(self)
+        d.setWindowTitle("Import hero pool")
+        lay = QVBoxLayout(d)
+        uid = self.settings.data.get("uid")
+        lay.addWidget(QLabel(
+            "1. Open your rivalsdata profile in the browser and wait for it to load.<br>"
+            "2. Press <b>Ctrl+A</b>, then <b>Ctrl+C</b>.<br>3. Paste below and press <b>Detect</b>.",
+            textFormat=Qt.RichText, wordWrap=True))
+        if uid:
+            op = QPushButton("Open my profile")
+            op.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(f"https://rivalsdata.com/player/{uid}")))
+            lay.addWidget(op)
+        box = QPlainTextEdit()
+        box.setPlaceholderText("Paste the profile page here (Ctrl+V)")
+        lay.addWidget(box, 1)
+        det = QPushButton("Detect heroes")
+        lay.addWidget(det)
+        listw = QWidget()
+        ll = QVBoxLayout(listw)
+        ll.setContentsMargins(0, 0, 0, 0)
+        lay.addWidget(listw)
+        checks: list[tuple[QCheckBox, str]] = []
+
+        def detect():
+            while ll.count():
+                ll.takeAt(0).widget().deleteLater()
+            checks.clear()
+            cands = self.pool_candidates(box.toPlainText())
+            if not cands:
+                ll.addWidget(QLabel("No heroes found. Copy the whole page after it finishes loading."))
+            for i, (slug, why) in enumerate(cands):
+                c = QCheckBox(f"{self.by_slug[slug]['name']}  ·  {why}")
+                c.setChecked(i < 6 or "logged" in why)
+                ll.addWidget(c)
+                checks.append((c, slug))
+
+        det.clicked.connect(detect)
+        detect()
+        row = QHBoxLayout()
+        for label, replace in (("Replace my pool", True), ("Add to my pool", False)):
+            b = QPushButton(label)
+            b.clicked.connect(lambda _=False, r=replace: (
+                self.apply_pool([s for c, s in checks if c.isChecked()], r), d.accept()))
+            row.addWidget(b)
+        cancel = QPushButton("Cancel")
+        cancel.clicked.connect(d.reject)
+        row.addStretch(1)
+        row.addWidget(cancel)
+        lay.addLayout(row)
+        d.resize(420, 520)
+        d.exec()
 
     def ask_profile(self):
         current = self.settings.data.get("uid", "")
