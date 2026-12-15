@@ -13,7 +13,7 @@ from PySide6.QtCore import QEvent, QObject, QPoint, QSize, Qt, QTimer, QUrl, Sig
 from PySide6.QtGui import (QAction, QColor, QDesktopServices, QFont, QIcon, QImage, QKeySequence, QLinearGradient, QPainter, QPainterPath,
                            QPen, QPixmap, QShortcut)
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
-                               QDialog, QInputDialog, QLineEdit, QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSlider, QToolButton, QVBoxLayout,
+                               QDialog, QInputDialog, QLineEdit, QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSlider, QSystemTrayIcon, QToolButton, QVBoxLayout,
                                QWidget)
 
 from .settings_panel import SettingsPanel
@@ -1248,8 +1248,43 @@ class Window(QMainWindow):
         if hasattr(self, "settings_panel"):
             self.settings_panel.setGeometry(self.centralWidget().rect())
 
+    tray = None
+    quitting = False
+
+    def setup_tray(self):
+        """Icon in the Windows tray: the window's X only hides the app; Quit is in the tray menu."""
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            return
+        self.tray = QSystemTrayIcon(QIcon(str(data_store.PACKAGE_DATA / "logo.png")), self)
+        self.tray.setToolTip(f"Rivals DPS Pick {__version__}")
+        menu = QMenu()
+        menu.addAction("Show / hide", self.toggle_visible)
+        menu.addAction("Settings", lambda: (self.toggle_visible() if not self.isVisible() else None,
+                                            self.open_settings()))
+        menu.addSeparator()
+        menu.addAction("Quit", self.quit_app)
+        self.tray.setContextMenu(menu)
+        self.tray.activated.connect(lambda reason: self.toggle_visible()
+                                    if reason in (QSystemTrayIcon.Trigger, QSystemTrayIcon.DoubleClick) else None)
+        self.tray.show()
+
+    def quit_app(self):
+        self.quitting = True
+        self.close()
+
     def closeEvent(self, e):
+        if self.tray is not None and not self.quitting:
+            e.ignore()
+            self.hide()
+            if not self.settings.data.get("tray_hint_shown"):
+                self.tray.showMessage("Rivals DPS Pick", "Still running here. Right-click the icon to quit.",
+                                      QSystemTrayIcon.Information, 4000)
+                self.settings.data["tray_hint_shown"] = True
+                self.settings.save()
+            return
         self.mini.close()
+        if self.tray is not None:
+            self.tray.hide()
         super().closeEvent(e)
         QApplication.quit()
 
@@ -1421,12 +1456,34 @@ class Window(QMainWindow):
         QApplication.quit()  # the swap script replaces the exe and starts the new version
 
 
+def _crash_log():
+    """Write any crash to crash.log in the data folder, so a silent close can be explained."""
+    import faulthandler
+    import traceback
+    path = data_store.user_dir() / "crash.log"
+    try:
+        f = open(path, "a", encoding="utf-8")
+        faulthandler.enable(f)
+    except OSError:
+        return
+
+    def hook(kind, value, tb):
+        f.write(time.strftime("\n%Y-%m-%d %H:%M:%S ") + f"v{__version__}\n")
+        f.write("".join(traceback.format_exception(kind, value, tb)))
+        f.flush()
+
+    sys.excepthook = hook
+
+
 def main():
+    _crash_log()
     app = QApplication(sys.argv)
+    app.setQuitOnLastWindowClosed(False)
     app.setStyleSheet(QSS)
     app.setWindowIcon(QIcon(str(data_store.PACKAGE_DATA / "logo.png")))
     w = Window()
     w._on_top(w.overlay.isChecked(), show=False)
+    w.setup_tray()
     w.show()
     from .hotkey import GlobalHotkey
     hk = GlobalHotkey(w.hotkey_name, w.toggle_visible, app)
