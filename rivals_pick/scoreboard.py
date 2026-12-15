@@ -14,6 +14,7 @@ on in Settings knowing the risk.
 from __future__ import annotations
 
 import json
+import re
 import sys
 import time
 from dataclasses import dataclass
@@ -172,6 +173,10 @@ class Matcher:
 
 
 VARIANTS = ("lord", "champion")
+FILE_ALIASES = {"gorrthegodbutcher": "gorr", "cloakanddagger": "cloak-dagger", "hulk": "bruce-banner",
+                "deadpool": "dpspool"}
+SUFFIX_RE = re.compile(r"[ _-]?(avatar|icon|portrait)$", re.I)
+AVATAR_CROP = (0.025, 0.025, 0.95)  # transparent in-game avatars: the scoreboard shows ~95 % of them
 IMAGE_EXT = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp")
 
 
@@ -187,6 +192,12 @@ def hero_from_filename(stem: str, heroes: list[dict]) -> tuple[str | None, str]:
             if _key(k):
                 keys[_key(k)] = h["slug"]
 
+    slugs = {h["slug"] for h in heroes}
+    for alias, slug in FILE_ALIASES.items():
+        if slug in slugs:
+            keys.setdefault(alias, slug)
+    stem = SUFFIX_RE.sub("", stem)
+
     def lookup(name: str) -> str | None:
         return keys.get(_key(name)) or keys.get(_key(name.rstrip("0123456789 _-()")))
 
@@ -197,6 +208,22 @@ def hero_from_filename(stem: str, heroes: list[dict]) -> tuple[str | None, str]:
             if stem.lower().endswith(sep + v):
                 return lookup(stem[: -len(v) - 1]), v
     return None, "normal"
+
+
+def _prepare(img: QImage) -> QImage:
+    """Transparent avatar files: put them on the scoreboard's dark blue and trim to what the
+    scoreboard shows. Plain screenshots crops are used as they are."""
+    if not img.hasAlphaChannel():
+        return img
+    from PySide6.QtGui import QPainter, QColor
+    x, y, size = AVATAR_CROP
+    W, H = img.width(), img.height()
+    out = QImage(round(size * W), round(size * H), QImage.Format_RGB32)
+    out.fill(QColor("#1e2840"))
+    p = QPainter(out)
+    p.drawImage(0, 0, img, round(x * W), round(y * H), out.width(), out.height())
+    p.end()
+    return out
 
 
 def load_icon_folder(folder: Path, heroes: list[dict]) -> tuple[list[tuple[str, list[float]]], list[str]]:
@@ -221,7 +248,7 @@ def load_icon_folder(folder: Path, heroes: list[dict]) -> tuple[list[tuple[str, 
             if img.isNull():
                 break
             if frames % 3 == 0:  # a few frames of an animation are plenty
-                refs.append((slug, signature(img)))
+                refs.append((slug, signature(_prepare(img))))
             frames += 1
             if not reader.supportsAnimation() or not reader.canRead():
                 break
@@ -402,3 +429,37 @@ def save_capture(folder: Path, img: QImage, keep: int = 5) -> Path:
     for old in sorted(folder.glob("tab-*.png"))[:-keep]:
         old.unlink(missing_ok=True)
     return path
+
+
+ICONS_PAGE = "https://rivalskins.com/assets/lord-icons/"
+AVATAR_RE = re.compile(r"https://rivalskins\.com/wp-content/uploads/marvel-assets/ui/heroes/avatar/"
+                       r"([a-z0-9-]+)_avatar\.png")
+
+
+def download_avatars(folder: Path, get: Callable[[str], bytes] | None = None) -> tuple[int, int]:
+    """Save the in-game hero avatars listed on rivalskins.com (the art the Tab scoreboard uses) into
+    `folder`, once, for this computer only. Returns (new files, files already there)."""
+    import urllib.request
+    from .scraper import USER_AGENT
+
+    def fetch(url: str) -> bytes:
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return r.read()
+
+    get = get or fetch
+    page = get(ICONS_PAGE).decode("utf-8", errors="replace")
+    folder.mkdir(parents=True, exist_ok=True)
+    new = have = 0
+    urls = sorted({m.group(0): m.group(1) for m in AVATAR_RE.finditer(page)}.items(), key=lambda kv: kv[1])
+    for url, name in urls:
+        target = folder / f"{name}_avatar.png"
+        if target.exists():
+            have += 1
+            continue
+        data = get(url)
+        if data[:8] == b"\x89PNG\r\n\x1a\n":
+            target.write_bytes(data)
+            new += 1
+        time.sleep(0.1)  # be gentle with a fan site
+    return new, have

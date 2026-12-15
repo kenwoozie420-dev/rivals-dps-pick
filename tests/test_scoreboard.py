@@ -135,3 +135,30 @@ def test_icon_files_named_by_hero(tmp_path):
     pics["hela"].save(str(tmp_path / "Someone.png"))
     refs, bad = scoreboard.load_icon_folder(tmp_path, heroes)
     assert sorted(s for s, _ in refs) == ["hela", "storm"] and bad == ["Someone.png"]
+
+
+def test_download_avatars_saves_once(tmp_path):
+    png = bytes.fromhex("89504e470d0a1a0a") + b"rest"
+    base = "https://rivalskins.com/wp-content/uploads/marvel-assets/ui/heroes/avatar/"
+    page = (f'<img src="{base}hela_avatar.png"><img src="{base}hela_avatar.png">'
+            f'<img src="{base}iron-fist_avatar.png"><img src="https://rivalskins.com/x/Hela%20Deluxe%20Avatar.png">')
+    calls = []
+
+    def get(url):
+        calls.append(url)
+        return page.encode() if url == scoreboard.ICONS_PAGE else png
+
+    assert scoreboard.download_avatars(tmp_path, get) == (2, 0)
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["hela_avatar.png", "iron-fist_avatar.png"]
+    assert scoreboard.download_avatars(tmp_path, get) == (0, 2)
+    assert len(calls) == 4  # page, 2 icons, page
+
+
+def test_avatar_file_names():
+    import json
+    heroes = json.loads((PACKAGE_DATA / "heroes.json").read_text(encoding="utf-8"))["heroes"]
+    f = scoreboard.hero_from_filename
+    assert f("iron-fist_avatar", heroes) == ("iron-fist", "normal")
+    assert f("gorr-the-god-butcher_avatar", heroes)[0] == "gorr"
+    assert f("cloak-and-dagger_avatar", heroes)[0] == "cloak-dagger"
+    assert f("hulk_avatar", heroes)[0] == "bruce-banner"

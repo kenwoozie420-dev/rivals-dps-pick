@@ -59,7 +59,8 @@ left empty. NetEase hasn't said whether automatic screen reading is allowed: tur
 Use Borderless or Windowed mode.
 You can also skip teaching: put scoreboard portraits in ⚙ → Tab scoreboard → **Open icons folder**, named
 after the hero (`Hela.png`, `Hela-Lord.png`, `Hela-Champion.gif`; animated files use several frames), then
-press **Reload icons**.
+press **Reload icons**. **Download hero icons** saves the in-game hero avatars listed on rivalskins.com into that
+folder on your computer (they are not part of this repository), so most heroes are known without teaching.
 
 ## How picks are scored
 

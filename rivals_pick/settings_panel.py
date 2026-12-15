@@ -201,6 +201,11 @@ class SettingsPanel(QFrame):
         ob.setToolTip("Put scoreboard portraits here, named Hela.png, Hela-Lord.png, Hela-Champion.gif …")
         ob.clicked.connect(lambda: ((self.w.dir / "scoreboard_icons").mkdir(exist_ok=True),
                                     QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.w.dir / "scoreboard_icons")))))
+        dl = QPushButton("Download hero icons", objectName="accent")
+        dl.setToolTip("Saves the in-game hero avatars listed on rivalskins.com into the icons folder on this "
+                      "computer, so most heroes are known without teaching.")
+        dl.clicked.connect(lambda: (self.tab_status.setText("Downloading hero icons…"), self.w.download_icons()))
+        icons.addWidget(dl)
         rl = QPushButton("Reload icons")
         rl.clicked.connect(self._reload_icons)
         icons.addWidget(ob)
@@ -241,6 +246,10 @@ class SettingsPanel(QFrame):
             if w.capture_blank:
                 lines.append("<span style='color:#ff8a95'>The screenshot is black: use Borderless mode.</span>")
         self.tab_diag.setText("<br>".join(lines))
+
+    def icons_downloaded(self, msg: str):
+        self._reload_icons()
+        self.tab_status.setText(msg + " " + self.tab_status.text())
 
     def _reload_icons(self):
         self.w._matcher = None

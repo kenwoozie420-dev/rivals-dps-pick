@@ -162,6 +162,7 @@ class Bus(QObject):
     meta_ready = Signal(dict, str)
     profile_ready = Signal(dict, str)
     update_ready = Signal(object)
+    icons_ready = Signal(str)
 
 
 class HeroButton(QToolButton):
@@ -311,6 +312,7 @@ class Window(QMainWindow):
         self.tab_watcher = scoreboard.TabWatcher(self.on_scoreboard, self)
         self._matcher: scoreboard.Matcher | None = None
         self.settings_panel = SettingsPanel(self, self.centralWidget())
+        self.bus.icons_ready.connect(self.settings_panel.icons_downloaded)
         self.set_tab_read(self.settings.data.get("tab_read", False), save=False)
         QShortcut(QKeySequence("Ctrl+R"), self, activated=self.new_match)
         self.refresh_meta(force=False)
@@ -1071,6 +1073,19 @@ class Window(QMainWindow):
             self.settings_panel.refresh_teach()
             self.settings_panel._diag()
         self.apply_reading(self.last_reading)
+
+    def download_icons(self):
+        """Fetch the in-game avatars from rivalskins.com into this computer's icons folder (background)."""
+        folder = self.dir / "scoreboard_icons"
+
+        def job():
+            try:
+                new, have = scoreboard.download_avatars(folder)
+                self.bus.icons_ready.emit(f"Downloaded {new} hero icons ({have} were already there).")
+            except Exception as e:
+                self.bus.icons_ready.emit(f"Couldn't download the icons ({type(e).__name__}).")
+
+        self.pool.submit(job)
 
     def teach(self, labels: list[str | None]) -> int:
         """Learn the last Tab read's portraits: labels[i] is a hero slug, scoreboard.HIDDEN or None (skip).
