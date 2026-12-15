@@ -74,16 +74,43 @@ def download(url: str, dest: Path, timeout: float = 60) -> Path:
     return dest
 
 
-def swap_script(pid: int, new_exe: Path, target: Path) -> str:
-    """Batch file: wait for this process to exit, replace the exe, start it again."""
+def swap_script(pids: list[int], new_exe: Path, target: Path, log: Path) -> str:
+    """Batch file: wait for the app (both onefile processes) to exit, replace the exe, start it again.
+
+    Retries the move while Windows still holds the old file, logs every step, and if the
+    old exe can't be replaced it starts the downloaded one directly so you still get the update.
+    """
+    waits = []
+    for pid in pids:
+        waits += [
+            f":wait{pid}",
+            f'tasklist /FI "PID eq {pid}" 2>nul | find "{pid}" >nul && (ping -n 2 127.0.0.1 >nul & goto wait{pid})',
+        ]
     return "\r\n".join([
         "@echo off",
-        ":wait",
-        f'tasklist /FI "PID eq {pid}" | find "{pid}" >nul && (timeout /t 1 /nobreak >nul & goto wait)',
-        f'move /y "{new_exe}" "{target}" >nul',
+        f'echo update started %date% %time% > "{log}"',
+        *waits,
+        "set tries=0",
+        ":move",
+        f'move /y "{new_exe}" "{target}" >> "{log}" 2>&1 && goto start',
+        "set /a tries+=1",
+        f'if %tries% geq 30 (echo move failed, starting new exe from temp >> "{log}" & start "" "{new_exe}" & goto end)',
+        "ping -n 2 127.0.0.1 >nul",
+        "goto move",
+        ":start",
+        f'echo replaced, starting >> "{log}"',
         f'start "" "{target}"',
+        ":end",
         'del "%~f0"',
     ]) + "\r\n"
+
+
+def clean_env() -> dict:
+    """Environment for the restarted exe: drop PyInstaller's private variables so the new
+    onefile exe starts as a fresh app instead of reusing the old (deleted) temp folder."""
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("_PYI", "_MEI"))}
+    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    return env
 
 
 def install(url: str) -> None:
@@ -92,6 +119,11 @@ def install(url: str) -> None:
     tmp = Path(tempfile.gettempdir())
     new_exe = download(url, tmp / "RivalsDPSPick-new.exe")
     bat = tmp / "RivalsDPSPick-update.bat"
-    bat.write_text(swap_script(os.getpid(), new_exe, target), encoding="ascii")
-    flags = 0x08000000 | 0x00000008  # CREATE_NO_WINDOW | DETACHED_PROCESS
-    subprocess.Popen(["cmd", "/c", str(bat)], creationflags=flags, close_fds=True)
+    log = tmp / "RivalsDPSPick-update.log"
+    pids = [os.getpid()]
+    if os.getppid() and os.getppid() != os.getpid():
+        pids.append(os.getppid())  # the onefile bootloader holds the exe until it exits
+    bat.write_text(swap_script(pids, new_exe, target, log), encoding="ascii")
+    flags = 0x08000000 | 0x00000200  # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
+    subprocess.Popen(["cmd", "/c", str(bat)], creationflags=flags, close_fds=True, env=clean_env(),
+                     cwd=str(tmp))

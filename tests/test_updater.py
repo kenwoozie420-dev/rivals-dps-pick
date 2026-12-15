@@ -24,5 +24,40 @@ def test_private_repo_gives_clear_message():
 
 
 def test_swap_script_waits_moves_and_restarts(tmp_path):
-    bat = updater.swap_script(4242, tmp_path / "new.exe", tmp_path / "RivalsDPSPick.exe")
-    assert 'PID eq 4242' in bat and "move /y" in bat and 'start ""' in bat and bat.endswith("\r\n")
+    bat = updater.swap_script([4242, 77], tmp_path / "new.exe", tmp_path / "RivalsDPSPick.exe", tmp_path / "u.log")
+    assert 'PID eq 4242' in bat and 'PID eq 77' in bat
+    assert "move /y" in bat and 'start ""' in bat and "geq 30" in bat and bat.endswith("\r\n")
+
+
+def test_clean_env_drops_pyinstaller_vars(monkeypatch):
+    monkeypatch.setenv("_PYI_APPLICATION_HOME_DIR", "C:/tmp/_MEI123")
+    monkeypatch.setenv("_MEIPASS2", "x")
+    env = updater.clean_env()
+    assert "_PYI_APPLICATION_HOME_DIR" not in env and "_MEIPASS2" not in env
+    assert env["PYINSTALLER_RESET_ENVIRONMENT"] == "1"
+
+
+def test_swap_script_runs_on_windows(tmp_path):
+    """End-to-end on the Windows CI runner: wait, replace the file, start it."""
+    import subprocess
+    import sys
+    import time
+
+    import pytest
+    if not sys.platform.startswith("win"):
+        pytest.skip("Windows only")
+    marker = tmp_path / "started.txt"
+    new = tmp_path / "new.cmd"
+    new.write_text(f'@echo started > "{marker}"\r\n')
+    target = tmp_path / "app.cmd"
+    target.write_text("@echo old\r\n")
+    dead = subprocess.Popen(["cmd", "/c", "exit"]); dead.wait()
+    bat = tmp_path / "u.bat"
+    bat.write_text(updater.swap_script([dead.pid], new, target, tmp_path / "u.log"), encoding="ascii")
+    subprocess.run(["cmd", "/c", str(bat)], timeout=60, env=updater.clean_env())
+    for _ in range(50):
+        if marker.exists():
+            break
+        time.sleep(0.2)
+    assert marker.exists(), (tmp_path / "u.log").read_text()
+    assert not new.exists() and "started" in target.read_text()
