@@ -253,3 +253,21 @@ def test_pool_import_from_icons_with_records(window):
     page = '<img alt="Magik"><img alt="Hela"><img alt="Storm">'
     cands = window.pool_candidates(PASTED, page)
     assert cands[:3] == [("magik", "3W 0L on profile"), ("hela", "2W 1L on profile"), ("storm", "0W 1L on profile")]
+
+
+def test_profile_records_feed_scoring(window):
+    from tests.test_profile import PASTED
+    w = window
+    w.pool_candidates(PASTED, '<img alt="Magik"><img alt="Hela"><img alt="Storm">')
+    w.apply_pool(["magik", "hela"], replace=True)
+    assert w.settings.data["profile_records"]["magik"] == [3, 0]
+    p = w._personal()
+    assert p["magik"][1:] == (3, 0) and p["magik"][0] > 0
+    assert p["storm"][1:] == (0, 1)
+    from rivals_pick import engine
+    top = {s.slug: s for s in engine.suggest(w.heroes, w.meta, [], [], [], "duelist", 0.5, 60,
+                                             personal=p)}
+    assert "you: 3W 0L" in top["magik"].reasons
+    w.set_played("magik")
+    w.record_result(True)
+    assert w._personal()["magik"][1:] == (4, 0)

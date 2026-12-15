@@ -1024,11 +1024,17 @@ class Window(QMainWindow):
         self.recent.show()
 
     def _personal(self) -> dict[str, tuple[float, int, int]]:
+        """Your record per hero: W-L imported from your rivalsdata profile, plus games you logged
+        with Won/Lost after that import (so the same game isn't counted twice)."""
+        prof = self.settings.data.get("profile_records", {})
+        since = self.settings.data.get("profile_records_t", 0) if prof else 0
         out = {}
         for h in self.heroes:
-            w, l = self.history.hero_record(h["slug"])
+            pw, pl = prof.get(h["slug"], (0, 0))
+            lw, ll = self.history.hero_record(h["slug"], since)
+            w, l = pw + lw, pl + ll
             if w + l:
-                out[h["slug"]] = (self.history.personal_bonus(h["slug"]), w, l)
+                out[h["slug"]] = (history.record_bonus(w, l), w, l)
         return out
 
     def set_played(self, slug: str):
@@ -1062,7 +1068,14 @@ class Window(QMainWindow):
         for style, (w, l) in s["styles"][:10]:
             rows.append(f"<tr><td>{style}</td><td>{w}W {l}L</td><td>{pct(w, l)}</td></tr>")
         rows.append("</table>")
-        if not total:
+        prof = self.settings.data.get("profile_records", {})
+        if prof:
+            rows.append("<br><b>From your rivalsdata profile</b><table cellpadding=3>")
+            for slug, (w, l) in sorted(prof.items(), key=lambda kv: -sum(kv[1])):
+                rows.append(f"<tr><td>{self.by_slug.get(slug, {'name': slug})['name']}</td>"
+                            f"<td>{w}W {l}L</td><td>{pct(w, l)}</td></tr>")
+            rows.append("</table>")
+        if not total and not prof:
             rows = ["<h3>My stats</h3><p>No matches yet. After a match, click the hero you played in "
                     "Best picks, then Won or Lost.</p>"]
         d = QDialog(self)
@@ -1126,10 +1139,12 @@ class Window(QMainWindow):
         """(slug, reason) from the pasted profile (icons in its HTML, else names in its text),
         then heroes you logged 3+ games on."""
         out: list[tuple[str, str]] = []
+        self.detected_records = {}
         icons = profile.heroes_in_html(page_html, self.heroes) if page_html else []
         if icons:
             recs = profile.heroes_section_records(text)
             if len(recs) == len(icons):
+                self.detected_records = {s: list(r) for s, r in zip(icons, recs)}
                 pairs = sorted(zip(icons, recs), key=lambda p: -(p[1][0] + p[1][1]))
                 out = [(s, f"{w}W {l}L on profile") for s, (w, l) in pairs]
             else:
@@ -1144,6 +1159,9 @@ class Window(QMainWindow):
         return out
 
     def apply_pool(self, slugs: list[str], replace: bool):
+        if getattr(self, "detected_records", None):
+            self.settings.data["profile_records"] = self.detected_records
+            self.settings.data["profile_records_t"] = int(time.time())
         if replace:
             self.settings.pool.clear()
         for s in slugs:

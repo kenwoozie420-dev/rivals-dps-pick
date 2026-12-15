@@ -39,17 +39,14 @@ class History:
             self.path.replace(self.path.with_suffix(".jsonl.bak"))
         self.matches = []
 
-    def hero_record(self, slug: str) -> tuple[int, int]:
-        w = sum(1 for m in self.matches if m.get("played") == slug and m["won"])
-        l = sum(1 for m in self.matches if m.get("played") == slug and not m["won"])
-        return w, l
+    def hero_record(self, slug: str, since: int = 0) -> tuple[int, int]:
+        ms = [m for m in self.matches if m.get("played") == slug and m.get("t", 0) >= since]
+        w = sum(1 for m in ms if m["won"])
+        return w, len(ms) - w
 
     def personal_bonus(self, slug: str) -> float:
-        w, l = self.hero_record(slug)
-        n = w + l
-        if n < MIN_GAMES:
-            return 0.0
-        return (w / n - 0.5) * PERSONAL_WEIGHT
+        return record_bonus(*self.hero_record(slug))
+
 
     def summary(self) -> dict:
         """Totals, per hero and per enemy comp style, best first."""
@@ -74,3 +71,11 @@ def comp_style(label: str) -> str:
         if word and not word[0].isdigit():
             names.append(word.split(",")[0])
     return " + ".join(names) or "Mixed"
+
+
+def record_bonus(w: int, l: int) -> float:
+    """Score nudge from your own record on a hero: 0 under MIN_GAMES games, up to +/-1."""
+    n = w + l
+    if n < MIN_GAMES:
+        return 0.0
+    return (w / n - 0.5) * PERSONAL_WEIGHT
