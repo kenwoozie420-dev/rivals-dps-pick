@@ -104,10 +104,13 @@ def test_dead_hero_with_countdown_still_matches():
     r = scoreboard.to_pixels(dead, LAYOUT.enemies[2])
     p.fillRect(r, QColor(0, 0, 0, 110))           # greyed out
     f = QFont()
-    f.setPixelSize(int(r.height() * 0.55))
+    f.setPixelSize(int(r.height() * 0.45))
     f.setBold(True)
     p.setFont(f)
     p.setPen(QColor("white"))
-    p.drawText(r, Qt.AlignHCenter | Qt.AlignTop, "12")  # respawn countdown
+    # respawn countdown, where the game draws it: roughly x 30-65 %, y 20-75 % of the portrait
+    box = QRect(r.x() + round(r.width() * 0.32), r.y() + round(r.height() * 0.25),
+                round(r.width() * 0.3), round(r.height() * 0.45))
+    p.drawText(box, Qt.AlignCenter, "7")
     p.end()
     assert scoreboard.read(dead, LAYOUT, m).enemies == ENEMY
