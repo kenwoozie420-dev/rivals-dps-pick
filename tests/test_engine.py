@@ -94,3 +94,10 @@ def test_match_heroes(tmp_path):
     assert first("hulk") == "bruce-banner"
     assert first("mag") in {"magik", "magneto"}
     assert engine.match_heroes(heroes, "zzz") == []
+
+
+def test_personal_record_bonus(tmp_path):
+    heroes, meta = heroes_and_meta(tmp_path)
+    base = {s.slug: s.score for s in engine.suggest(heroes, meta, [], [], top=60)}
+    res = {s.slug: s for s in engine.suggest(heroes, meta, [], [], top=60, personal={"storm": (1.0, 3, 0)})}
+    assert res["storm"].score == base["storm"] + 1.0 and "you: 3W 0L" in res["storm"].reasons

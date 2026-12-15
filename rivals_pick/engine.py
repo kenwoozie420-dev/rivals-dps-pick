@@ -156,7 +156,8 @@ def _fmt(key: str, n: int) -> str:
 def suggest(heroes: list[dict], meta: dict, enemy: list[str], bans: list[str],
             allies: list[str] | None = None, role: str = "duelist",
             counter_weight: float = 1.5, top: int = 5, pool: list[str] | None = None,
-            only_pool: bool = False) -> list[Suggestion]:
+            only_pool: bool = False, personal: dict[str, tuple[float, int, int]] | None = None
+            ) -> list[Suggestion]:
     """Rank available heroes of `role` against the enemy team.
 
     Banned heroes and heroes already on your team are skipped. The enemy
@@ -185,6 +186,10 @@ def suggest(heroes: list[dict], meta: dict, enemy: list[str], bans: list[str],
         bonus = POOL_BONUS if in_pool else 0.0
         if in_pool:
             reasons.insert(1, "in your hero pool")
+        if personal and h["slug"] in personal:
+            pb, w, l = personal[h["slug"]]
+            bonus += pb
+            reasons.insert(1, f"you: {w}W {l}L")
         out.append(Suggestion(h["slug"], h["name"], m + counter_weight * (c + cb) + bonus, m, c,
                               reasons, h.get("confidence", "medium")))
     out.sort(key=lambda s: s.score, reverse=True)

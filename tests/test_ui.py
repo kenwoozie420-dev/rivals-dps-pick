@@ -189,3 +189,39 @@ def test_change_hotkey(window):
     assert w.hotkey.vk == VK["Home"] and w.settings.data["hotkey"] == "Home"
     assert w.foot.text().startswith("Home show/hide")
     w.hotkey.unregister()
+
+
+def test_recent_changes_and_new_badge(window):
+    w = window
+    w.set_step("enemy")
+    for s in ["thor", "groot", "hela", "magik", "mantis", "luna-snow"]:
+        w.toggle(s)
+    w.select_slot("enemy", 2)
+    w.toggle("iron-man")
+    assert w.changes[-1][1] == "Enemy: Hela → Iron Man"
+    assert len(w.changes) == 3 and not w.recent.isHidden()
+    assert w.prev_top  # results computed
+
+
+def test_played_and_result_saved(window):
+    w = window
+    w.set_step("enemy")
+    for s in ["spider-man", "psylocke", "venom"]:
+        w.toggle(s)
+    w.set_played("storm")
+    assert "Storm" in w.played_label.text()
+    w.record_result(True)
+    assert w.history.hero_record("storm") == (1, 0)
+    assert w.picks["enemy"] == [] and w.played is None
+    assert w.history.matches[-1]["style"].startswith("Dive")
+
+
+def test_mini_overlay_shows_top3(window):
+    w = window
+    w.mini_action.setChecked(True)
+    assert w.mini.isVisible() and w.settings.data["mini"] is True
+    assert w.mini.row.count() >= 4  # title + 3 picks (image + text each)
+    w.mini.moved.emit(10, 20)
+    assert w.settings.data["mini_pos"] == [10, 20]
+    w.mini_action.setChecked(False)
+    assert not w.mini.isVisible()

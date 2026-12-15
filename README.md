@@ -33,6 +33,9 @@
 | Mark heroes you play | Right-click a portrait (★). Starred heroes get a boost |
 | Back to the game | **Esc** (clears the search first) |
 | New match | **New match** button or **Ctrl+R** |
+| Mini overlay (top 3 only) | ⚙ → **Mini overlay**. Drag it anywhere, double-click to open the full app |
+| Log a result | Click the hero you played (▶ played), then **Won** / **Lost** |
+| See your record | ⚙ → **My stats…** (per hero and per enemy comp type) |
 
 Short names work when typing: `sl` Star-Lord, `ws` Winter Soldier, `cnd` Cloak & Dagger,
 `hulk`, `doc`, `jeff`, `pool`.
@@ -41,6 +44,12 @@ The **⚙** menu has: Overlay on top (default on, slightly see-through), Compact
 grid for a small window), Only suggest my ★ heroes, Show/hide key (Insert, Home, End, Page Up/Down,
 Pause, Scroll Lock or F6–F11), Refresh meta, Check for app updates, change
 profile, open the data folder.
+
+**Recent changes**: under the comp line you see the last 3 swaps (e.g. `Enemy: Hela → Iron Man`),
+and picks that entered the top 3 after a swap get a **NEW** badge.
+
+**Match history** is stored locally in `history.jsonl` in the data folder. After 3+ games on a hero,
+your own win rate on it nudges its score up or down (up to ±1), shown as `you: 5W 2L`.
 
 ## How picks are scored
 

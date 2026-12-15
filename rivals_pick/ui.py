@@ -6,16 +6,17 @@ network traffic or screen, so it can't trip anti-cheat.
 from __future__ import annotations
 
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 
-from PySide6.QtCore import QEvent, QObject, QSize, Qt, QUrl, Signal
+from PySide6.QtCore import QEvent, QObject, QPoint, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import (QAction, QActionGroup, QColor, QDesktopServices, QFont, QIcon, QImage, QKeySequence, QLinearGradient, QPainter, QPainterPath,
                            QPen, QPixmap, QShortcut)
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
-                               QInputDialog, QLineEdit, QMainWindow, QMenu, QMessageBox, QPushButton, QScrollArea, QSlider, QToolButton, QVBoxLayout,
+                               QDialog, QInputDialog, QLineEdit, QMainWindow, QMenu, QMessageBox, QPushButton, QScrollArea, QSlider, QToolButton, QVBoxLayout,
                                QWidget)
 
-from . import __version__, data_store, engine, hotkey, portraits, profile, scraper, updater
+from . import __version__, data_store, engine, history, hotkey, portraits, profile, scraper, updater
 
 STEPS = [  # key, title, color, max heroes
     ("ban", "Bans", "#ff4d5e", 6),  # 3 per team
@@ -49,6 +50,8 @@ QPushButton#ghost { background: transparent; border: 1px solid #2c313b; }
 QPushButton#ghost:hover { background: #1d2128; }
 QPushButton#accent { background: #ff7a45; color: #0d0f13; border: none; font-weight: 700; }
 QPushButton#chip { border-radius: 13px; padding: 3px 10px; }
+QPushButton#win { background: #15301f; border-color: #1f6b3e; color: #7be3a6; font-weight: 600; }
+QPushButton#loss { background: #33171b; border-color: #6b2630; color: #ff8a95; font-weight: 600; }
 QPushButton#chip:checked { background: #e6e8eb; color: #0d0f13; border-color: #e6e8eb; font-weight: 600; }
 QPushButton#hint { background: #2a2412; border: 1px solid #6b5a1e; color: #ffd23f; text-align: left;
                    padding: 6px 10px; border-radius: 8px; }
@@ -209,6 +212,62 @@ SLOT = 42
 TILE_SMALL = 50
 
 
+class MiniOverlay(QWidget):
+    """Small frameless strip with the top 3 picks. Drag it anywhere; double-click opens the app."""
+    open_main = Signal()
+    moved = Signal(int, int)
+
+    def __init__(self):
+        super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool)
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setWindowOpacity(0.93)
+        self._drag: QPoint | None = None
+        outer = QHBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        self.box = QFrame(objectName="mini")
+        self.box.setStyleSheet("#mini{background:rgba(13,15,19,225);border:1px solid #2c313b;border-radius:12px;}")
+        outer.addWidget(self.box)
+        self.row = QHBoxLayout(self.box)
+        self.row.setContentsMargins(8, 6, 10, 6)
+        self.row.setSpacing(8)
+        self.setToolTip("Top picks. Drag to move, double-click to open the app.")
+        self.setCursor(Qt.SizeAllCursor)
+
+    def set_picks(self, items: list[tuple[QPixmap, str, str, str, bool]], title: str):
+        while self.row.count():
+            w = self.row.takeAt(0).widget()
+            if w:
+                w.deleteLater()
+        t = QLabel(f"<span style='color:#ff7a45;font-weight:700;font-size:11px'>{title}</span>")
+        self.row.addWidget(t)
+        if not items:
+            self.row.addWidget(QLabel("<span style='color:#8a8f98'>no picks</span>"))
+        for pm, name, tier, color, new in items:
+            img = QLabel()
+            img.setPixmap(pm)
+            self.row.addWidget(img)
+            badge = " <span style='color:#2ecc9a;font-size:10px'>NEW</span>" if new else ""
+            self.row.addWidget(QLabel(f"<b>{name}</b>{badge}<br><span style='background:{color};color:#0d0f13;"
+                                      f"font-weight:700'>&nbsp;{tier}&nbsp;</span>"))
+        self.adjustSize()
+
+    def mousePressEvent(self, e):
+        if e.button() == Qt.LeftButton:
+            self._drag = e.globalPosition().toPoint() - self.frameGeometry().topLeft()
+
+    def mouseMoveEvent(self, e):
+        if self._drag is not None:
+            self.move(e.globalPosition().toPoint() - self._drag)
+
+    def mouseReleaseEvent(self, e):
+        if self._drag is not None:
+            self._drag = None
+            self.moved.emit(self.x(), self.y())
+
+    def mouseDoubleClickEvent(self, e):
+        self.open_main.emit()
+
+
 class Window(QMainWindow):
     def __init__(self, fetch_portraits: bool = True):
         super().__init__()
@@ -227,6 +286,11 @@ class Window(QMainWindow):
         self.suggest_role = "duelist"
         self.images: dict[str, QPixmap] = {}
         self.update_info = None
+        self.history = history.History(self.dir / "history.jsonl")
+        self.played: str | None = None       # the hero you said you played this match
+        self.changes: list[tuple[float, str]] = []  # recent team changes, newest last
+        self.prev_top: list[str] = []
+        self._mark_new = False
         self.bus = Bus()
         self.bus.portrait_ready.connect(self._portrait_ready)
         self.bus.meta_ready.connect(self._meta_ready)
@@ -252,6 +316,7 @@ class Window(QMainWindow):
             self._fetch_missing_portraits()
             self.check_updates(silent=True)
         self.redraw()
+        self._set_mini(self.mini_action.isChecked(), save=False)
 
     # ---------- images ----------
     def _load_image(self, slug: str, path: str) -> bool:
@@ -330,9 +395,12 @@ class Window(QMainWindow):
         self.compact = QAction("Compact (hide hero grid)", self, checkable=True)
         self.compact.setChecked(self.settings.data.get("compact", False))
         self.compact.toggled.connect(self._set_compact)
+        self.mini_action = QAction("Mini overlay with top 3 picks", self, checkable=True)
+        self.mini_action.setChecked(self.settings.data.get("mini", False))
+        self.mini_action.toggled.connect(self._set_mini)
         self.only_pool = QAction("Only suggest my ★ heroes", self, checkable=True)
         self.only_pool.toggled.connect(lambda _on: self.update_results())
-        for a in (self.overlay, self.compact, self.only_pool):
+        for a in (self.overlay, self.compact, self.mini_action, self.only_pool):
             menu.addAction(a)
         self.key_menu = menu.addMenu("Show/hide key")
         key_group = QActionGroup(self)
@@ -345,6 +413,7 @@ class Window(QMainWindow):
             self.key_menu.addAction(a)
             self.key_actions[k] = a
         menu.addSeparator()
+        menu.addAction("My stats…", self.show_stats)
         menu.addAction("Refresh meta now", lambda: self.refresh_meta(force=True))
         menu.addAction("Check for app updates", lambda: self.check_updates(silent=False))
         menu.addAction("Change rivalsdata profile…", self.ask_profile)
@@ -470,10 +539,24 @@ class Window(QMainWindow):
         self.role_hint.clicked.connect(self._take_hint)
         self.role_hint.hide()
         rl.addWidget(self.role_hint)
+        self.recent = QLabel(objectName="muted")
+        self.recent.setTextFormat(Qt.RichText)
+        self.recent.hide()
+        rl.addWidget(self.recent)
         self.results = QVBoxLayout()
         self.results.setSpacing(6)
         rl.addLayout(self.results)
         rl.addStretch()
+        rr = QHBoxLayout()
+        self.played_label = QLabel(objectName="muted")
+        rr.addWidget(self.played_label, 1)
+        for text, won in (("Won", True), ("Lost", False)):
+            b = QPushButton(text, objectName="win" if won else "loss")
+            b.setCursor(Qt.PointingHandCursor)
+            b.setToolTip("Save this match to your stats and start a new one")
+            b.clicked.connect(lambda _=False, won=won: self.record_result(won))
+            rr.addWidget(b)
+        rl.addLayout(rr)
         sl = QHBoxLayout()
         sl.addWidget(QLabel("Meta", objectName="muted"))
         self.slider = QSlider(Qt.Horizontal, minimum=0, maximum=30, value=15)
@@ -488,6 +571,15 @@ class Window(QMainWindow):
         outer.addWidget(foot)
         self._layout_grid()
         self._set_compact(self.compact.isChecked(), save=False)
+        self.mini = MiniOverlay()
+        self.mini.open_main.connect(lambda: (self.showNormal(), self.raise_(), self.activateWindow()))
+        self.mini.moved.connect(self._mini_moved)
+        pos = self.settings.data.get("mini_pos")
+        if pos:
+            self.mini.move(*pos)
+        self._recent_timer = QTimer(self)
+        self._recent_timer.timeout.connect(self._draw_recent)
+        self._recent_timer.start(5000)
 
     def _layout_grid(self):
         while self.grid.count():
@@ -522,6 +614,7 @@ class Window(QMainWindow):
 
     def _set_suggest_role(self, key: str):
         self.suggest_role = key
+        self.prev_top = []
         self.update_results()
 
     def _on_top(self, on: bool, show: bool = True):
@@ -668,6 +761,7 @@ class Window(QMainWindow):
         current = self.picks[self.step]
         if slug in current:
             current.remove(slug)
+            self._note(self.step, f"− {self.by_slug[slug]['name']}")
         else:
             # A banned hero can't be on either team; both teams can have the same hero.
             others = ("ally", "enemy") if self.step == "ban" else ("ban",)
@@ -677,7 +771,10 @@ class Window(QMainWindow):
             if len(current) >= STEP[self.step][2]:
                 # Full team: a new hero most likely replaces someone of the same role.
                 same = [i for i, s in enumerate(current) if self.by_slug[s]["role"] == self.by_slug[slug]["role"]]
-                current.pop(same[-1] if same and self.step != "ban" else 0)
+                old = current.pop(same[-1] if same and self.step != "ban" else 0)
+                self._note(self.step, f"{self.by_slug[old]['name']} → {self.by_slug[slug]['name']}")
+            else:
+                self._note(self.step, f"+ {self.by_slug[slug]['name']}")
             current.append(slug)
             if len(current) == STEP[self.step][2] and self.step in NEXT_STEP:
                 self.step = NEXT_STEP[self.step]
@@ -686,6 +783,7 @@ class Window(QMainWindow):
     def remove(self, key: str, slug: str):
         if slug in self.picks[key]:
             self.picks[key].remove(slug)
+            self._note(key, f"− {self.by_slug[slug]['name']}")
         self.selected = None
         self.redraw()
 
@@ -708,7 +806,8 @@ class Window(QMainWindow):
             team.remove(slug)
             index = min(index, len(team))
         else:
-            team.pop(index)
+            old = team.pop(index)
+            self._note(key, f"{self.by_slug[old]['name']} → {self.by_slug[slug]['name']}")
         others = ("ally", "enemy") if key == "ban" else ("ban",)
         for k in others:
             if slug in self.picks[k]:
@@ -727,6 +826,9 @@ class Window(QMainWindow):
             v.clear()
         self.step = "ban"
         self.selected = None
+        self.played = None
+        self.changes.clear()
+        self.prev_top = []
         self.redraw()
 
     # ---------- drawing ----------
@@ -830,15 +932,34 @@ class Window(QMainWindow):
             self.role_hint.hide()
         res = engine.suggest(self.heroes, self.meta, self.picks["enemy"], self.picks["ban"], self.picks["ally"],
                              role=self.suggest_role, counter_weight=self.slider.value() / 10, top=5,
-                             pool=self.settings.pool, only_pool=self.only_pool.isChecked())
+                             pool=self.settings.pool, only_pool=self.only_pool.isChecked(),
+                             personal=self._personal())
+        top = [s.slug for s in res]
+        new = {s for s in top[:3] if s not in self.prev_top[:3]} if self._mark_new and self.prev_top else set()
+        self._mark_new = False
+        self.prev_top = top
         for i, s in enumerate(res):
-            self.results.addWidget(self._result_card(i, s))
+            self.results.addWidget(self._result_card(i, s, s.slug in new))
+        self._draw_recent()
+        self._draw_played()
+        if hasattr(self, "mini"):
+            stats = self.meta.get("heroes") or {}
+            items = []
+            for s in res[:3]:
+                tier = stats.get(s.slug, {}).get("tier", "?")
+                items.append((self.pix(s.slug, 36), s.name, tier, TIER_COLORS.get(tier, "#a0a4ab"), s.slug in new))
+            self.mini.set_picks(items, engine.ROLE_TAB[self.suggest_role])
 
-    def _result_card(self, i: int, s: engine.Suggestion) -> QWidget:
+    def _result_card(self, i: int, s: engine.Suggestion, new: bool = False) -> QWidget:
         w = QFrame()
         w.setObjectName("best" if i == 0 else "pick")
-        w.setStyleSheet("#best{background:#1f2a3a;border:1px solid #3d8bfd;border-radius:10px;}"
-                        "#pick{background:#1d2129;border-radius:10px;}")
+        played = s.slug == self.played
+        border = "#2ecc9a" if played else ("#3d8bfd" if i == 0 else "transparent")
+        w.setStyleSheet(f"#best{{background:#1f2a3a;border:1px solid {border};border-radius:10px;}}"
+                        f"#pick{{background:#1d2129;border:1px solid {border};border-radius:10px;}}")
+        w.setCursor(Qt.PointingHandCursor)
+        w.setToolTip("Click if this is the hero you played (for your stats)")
+        w.mousePressEvent = lambda _e, slug=s.slug: self.set_played(slug)
         lay = QHBoxLayout(w)
         lay.setContentsMargins(6, 6, 8, 6)
         img = QLabel()
@@ -852,7 +973,9 @@ class Window(QMainWindow):
         name = QLabel(f"<span style='font-size:{15 if i == 0 else 13}px;font-weight:700'>{i + 1}. {s.name}</span>"
                       f"&nbsp;&nbsp;<span style='background:{tc};color:#0f1115;font-weight:700'>&nbsp;{tier}&nbsp;"
                       "</span>"
-                      + (f"&nbsp;&nbsp;<span style='color:#8a8f98'>{st['winrate']:.1f}% WR</span>" if st else ""))
+                      + (f"&nbsp;&nbsp;<span style='color:#8a8f98'>{st['winrate']:.1f}% WR</span>" if st else "")
+                      + ("&nbsp;&nbsp;<span style='color:#2ecc9a;font-weight:700'>NEW</span>" if new else "")
+                      + ("&nbsp;&nbsp;<span style='color:#2ecc9a'>▶ played</span>" if played else ""))
         col.addWidget(name)
         why = s.reasons[1:]
         text = "  ·  ".join(why) if why else "Strong in the current meta"
@@ -863,6 +986,101 @@ class Window(QMainWindow):
         col.addWidget(reason)
         lay.addLayout(col, 1)
         return w
+
+    # ---------- recent changes, history, mini overlay ----------
+    def _note(self, key: str, text: str):
+        if key == "ban":
+            return
+        who = "Enemy" if key == "enemy" else "Team"
+        self.changes.append((time.time(), f"{who}: {text}"))
+        self.changes = self.changes[-3:]
+        self._mark_new = True
+
+    def _draw_recent(self):
+        if not self.changes:
+            self.recent.hide()
+            return
+        now = time.time()
+        lines = []
+        for t, text in reversed(self.changes):
+            age = int(now - t)
+            when = f"{age}s" if age < 60 else f"{age // 60}m"
+            lines.append(f"↻ {text} <span style='color:#5d626b'>· {when}</span>")
+        self.recent.setText("<br>".join(lines))
+        self.recent.show()
+
+    def _personal(self) -> dict[str, tuple[float, int, int]]:
+        out = {}
+        for h in self.heroes:
+            w, l = self.history.hero_record(h["slug"])
+            if w + l:
+                out[h["slug"]] = (self.history.personal_bonus(h["slug"]), w, l)
+        return out
+
+    def set_played(self, slug: str):
+        self.played = None if self.played == slug else slug
+        self.update_results()
+
+    def _draw_played(self):
+        name = self.by_slug[self.played]["name"] if self.played else None
+        self.played_label.setText(f"Played: <b>{name}</b>" if name else "Click the hero you played, then:")
+
+    def record_result(self, won: bool):
+        enemies = [self.by_slug[s] for s in self.picks["enemy"]]
+        style = history.comp_style(engine.describe_comp(enemies)) if enemies else "Unknown"
+        self.history.record(self.played, won, list(self.picks["ally"]), list(self.picks["enemy"]),
+                            list(self.picks["ban"]), style)
+        name = self.by_slug[self.played]["name"] if self.played else "no hero marked"
+        self.new_match()
+        self.hint.setText(f"<span style='color:#2ecc9a;font-weight:600'>Saved: {'win' if won else 'loss'} "
+                          f"({name}).</span> New match started.")
+
+    def show_stats(self):
+        s = self.history.summary()
+        total = s["wins"] + s["losses"]
+        pct = lambda w, l: f"{100 * w / (w + l):.0f}%" if w + l else "–"
+        rows = [f"<h3>My stats</h3><p>{total} matches  ·  {s['wins']}W {s['losses']}L  ·  "
+                f"{pct(s['wins'], s['losses'])}</p><b>By hero</b><table cellpadding=3>"]
+        for slug, (w, l) in s["heroes"][:15]:
+            rows.append(f"<tr><td>{self.by_slug.get(slug, {'name': slug})['name']}</td><td>{w}W {l}L</td>"
+                        f"<td>{pct(w, l)}</td></tr>")
+        rows.append("</table><br><b>Against comps</b><table cellpadding=3>")
+        for style, (w, l) in s["styles"][:10]:
+            rows.append(f"<tr><td>{style}</td><td>{w}W {l}L</td><td>{pct(w, l)}</td></tr>")
+        rows.append("</table>")
+        if not total:
+            rows = ["<h3>My stats</h3><p>No matches yet. After a match, click the hero you played in "
+                    "Best picks, then Won or Lost.</p>"]
+        d = QDialog(self)
+        d.setWindowTitle("My stats")
+        lay = QVBoxLayout(d)
+        lab = QLabel("".join(rows))
+        lab.setTextFormat(Qt.RichText)
+        lay.addWidget(lab)
+        d.resize(360, 420)
+        d.exec()
+
+    def _set_mini(self, on: bool, save: bool = True):
+        if save:
+            self.settings.data["mini"] = on
+            self.settings.save()
+        if on:
+            if not self.settings.data.get("mini_pos"):
+                geo = QApplication.primaryScreen().availableGeometry()
+                self.mini.move(geo.center().x() - 200, geo.top() + 12)
+            self.update_results()
+            self.mini.show()
+        else:
+            self.mini.hide()
+
+    def closeEvent(self, e):
+        self.mini.close()
+        super().closeEvent(e)
+        QApplication.quit()
+
+    def _mini_moved(self, x: int, y: int):
+        self.settings.data["mini_pos"] = [x, y]
+        self.settings.save()
 
     # ---------- profile & pool ----------
     def toggle_pool(self, slug: str):
