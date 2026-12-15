@@ -377,3 +377,9 @@ def test_every_tab_read_updates_rows_and_keeps_unknown(window):
     assert w.picks["enemy"][1] == "iron-man"
     w.new_match()
     assert w.tab_rows["enemy"] == [None] * 6
+
+
+def test_your_hero_shown_in_your_team_row(window):
+    w = window
+    w.set_played("storm")
+    assert "you: Storm" in w.team_rows["ally"].label.text()

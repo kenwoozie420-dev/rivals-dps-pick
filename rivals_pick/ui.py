@@ -828,7 +828,9 @@ class Window(QMainWindow):
             active = key == self.step
             tr.label.setText(f"<span style='color:{color};font-weight:700'>{i}. {title}</span><br>"
                              f"<span style='color:#8a8f98'>{len(self.picks[key])} / {n}"
-                             f"{'  ·  3+3' if key == 'ban' else ''}</span>")
+                             f"{'  ·  3+3' if key == 'ban' else ''}</span>"
+                             + (f"<br><span style='color:#ffd23f'>you: {self.by_slug[self.played]['name']}</span>"
+                                if key == "ally" and self.played in self.by_slug else ""))
             tr.setStyleSheet(f"#teamrow{{background:{'#1d2129' if active else '#171a20'};"
                              f"border:1px solid {color if active else '#22262e'};"
                              f"border-left:4px solid {color};border-radius:10px;}}")
