@@ -1,0 +1,413 @@
+{
+ "source": "https://rivalsdata.com/stats",
+ "fetched_at": "2026-12-15T10:30:00Z",
+ "label": "Bundled snapshot, Grandmaster+ PC",
+ "heroes": {
+  "gambit": {
+   "tier": "S+",
+   "winrate": 50.9,
+   "pickrate": 54.4,
+   "banrate": 67.7,
+   "games": 15954
+  },
+  "dracula": {
+   "tier": "S+",
+   "winrate": 54.2,
+   "pickrate": 56.4,
+   "banrate": 8.8,
+   "games": 46575
+  },
+  "devil-dinosaur": {
+   "tier": "S+",
+   "winrate": 54.1,
+   "pickrate": 17.2,
+   "banrate": 79.1,
+   "games": 3263
+  },
+  "psylocke": {
+   "tier": "S",
+   "winrate": 52.7,
+   "pickrate": 15.5,
+   "banrate": 40.9,
+   "games": 8283
+  },
+  "phoenix": {
+   "tier": "S",
+   "winrate": 48.2,
+   "pickrate": 21.5,
+   "banrate": 64.9,
+   "games": 6851
+  },
+  "hela": {
+   "tier": "S",
+   "winrate": 52.3,
+   "pickrate": 23.9,
+   "banrate": 38.6,
+   "games": 13268
+  },
+  "spider-man": {
+   "tier": "S",
+   "winrate": 53.4,
+   "pickrate": 21.4,
+   "banrate": 26.2,
+   "games": 14341
+  },
+  "star-lord": {
+   "tier": "S",
+   "winrate": 55.9,
+   "pickrate": 14.1,
+   "banrate": 13.5,
+   "games": 11029
+  },
+  "peni-parker": {
+   "tier": "S",
+   "winrate": 60.9,
+   "pickrate": 2.6,
+   "banrate": 28.0,
+   "games": 1690
+  },
+  "rocket-raccoon": {
+   "tier": "S",
+   "winrate": 56.6,
+   "pickrate": 15.4,
+   "banrate": 0.4,
+   "games": 13947
+  },
+  "emma-frost": {
+   "tier": "S",
+   "winrate": 47.1,
+   "pickrate": 28.4,
+   "banrate": 39.9,
+   "games": 15480
+  },
+  "mantis": {
+   "tier": "S",
+   "winrate": 60.2,
+   "pickrate": 6.3,
+   "banrate": 0.5,
+   "games": 5726
+  },
+  "invisible-woman": {
+   "tier": "A",
+   "winrate": 49.9,
+   "pickrate": 42.2,
+   "banrate": 9.2,
+   "games": 34758
+  },
+  "bruce-banner": {
+   "tier": "A",
+   "winrate": 53.6,
+   "pickrate": 11.3,
+   "banrate": 2.7,
+   "games": 9978
+  },
+  "nightcrawler": {
+   "tier": "A",
+   "winrate": 50.4,
+   "pickrate": 18.5,
+   "banrate": 8.2,
+   "games": 15379
+  },
+  "the-punisher": {
+   "tier": "A",
+   "winrate": 50.4,
+   "pickrate": 13.8,
+   "banrate": 8.2,
+   "games": 11488
+  },
+  "jubilee": {
+   "tier": "A",
+   "winrate": 50.9,
+   "pickrate": 19.1,
+   "banrate": 0.9,
+   "games": 17142
+  },
+  "doctor-strange": {
+   "tier": "A",
+   "winrate": 50.6,
+   "pickrate": 22.4,
+   "banrate": 0.6,
+   "games": 20235
+  },
+  "venom": {
+   "tier": "B",
+   "winrate": 52.6,
+   "pickrate": 9.8,
+   "banrate": 2.1,
+   "games": 8741
+  },
+  "thor": {
+   "tier": "B",
+   "winrate": 53.6,
+   "pickrate": 8.5,
+   "banrate": 1.6,
+   "games": 7547
+  },
+  "daredevil": {
+   "tier": "B",
+   "winrate": 50.9,
+   "pickrate": 7.3,
+   "banrate": 19.7,
+   "games": 5324
+  },
+  "winter-soldier": {
+   "tier": "B",
+   "winrate": 44.3,
+   "pickrate": 32.2,
+   "banrate": 29.9,
+   "games": 20469
+  },
+  "magik": {
+   "tier": "B",
+   "winrate": 54.9,
+   "pickrate": 6.5,
+   "banrate": 2.1,
+   "games": 5753
+  },
+  "elsa-bloodstone": {
+   "tier": "B",
+   "winrate": 47.2,
+   "pickrate": 9.7,
+   "banrate": 27.2,
+   "games": 6404
+  },
+  "jeff-the-land-shark": {
+   "tier": "B",
+   "winrate": 51.5,
+   "pickrate": 11.4,
+   "banrate": 0.7,
+   "games": 10249
+  },
+  "captain-america": {
+   "tier": "B",
+   "winrate": 56.1,
+   "pickrate": 4.8,
+   "banrate": 0.7,
+   "games": 4313
+  },
+  "rogue": {
+   "tier": "B",
+   "winrate": 51.4,
+   "pickrate": 9.0,
+   "banrate": 3.9,
+   "games": 7877
+  },
+  "groot": {
+   "tier": "B",
+   "winrate": 54.0,
+   "pickrate": 5.8,
+   "banrate": 2.2,
+   "games": 5107
+  },
+  "storm": {
+   "tier": "B",
+   "winrate": 57.0,
+   "pickrate": 2.6,
+   "banrate": 0.3,
+   "games": 2318
+  },
+  "angela": {
+   "tier": "B",
+   "winrate": 52.1,
+   "pickrate": 5.8,
+   "banrate": 7.1,
+   "games": 4917
+  },
+  "white-fox": {
+   "tier": "B",
+   "winrate": 48.0,
+   "pickrate": 15.0,
+   "banrate": 0.4,
+   "games": 13536
+  },
+  "magneto": {
+   "tier": "B",
+   "winrate": 47.0,
+   "pickrate": 22.8,
+   "banrate": 2.2,
+   "games": 20190
+  },
+  "ultron": {
+   "tier": "B",
+   "winrate": 55.4,
+   "pickrate": 3.4,
+   "banrate": 0.4,
+   "games": 3076
+  },
+  "iron-fist": {
+   "tier": "B",
+   "winrate": 50.8,
+   "pickrate": 7.7,
+   "banrate": 2.6,
+   "games": 6767
+  },
+  "adam-warlock": {
+   "tier": "B",
+   "winrate": 54.2,
+   "pickrate": 4.4,
+   "banrate": 0.8,
+   "games": 3918
+  },
+  "loki": {
+   "tier": "C",
+   "winrate": 51.8,
+   "pickrate": 5.3,
+   "banrate": 1.2,
+   "games": 4760
+  },
+  "luna-snow": {
+   "tier": "C",
+   "winrate": 45.6,
+   "pickrate": 24.3,
+   "banrate": 0.3,
+   "games": 21978
+  },
+  "human-torch": {
+   "tier": "C",
+   "winrate": 54.1,
+   "pickrate": 2.8,
+   "banrate": 1.3,
+   "games": 2519
+  },
+  "the-hood": {
+   "tier": "C",
+   "winrate": 47.0,
+   "pickrate": 11.3,
+   "banrate": 0.7,
+   "games": 10128
+  },
+  "tankpool": {
+   "tier": "C",
+   "winrate": 51.5,
+   "pickrate": 5.0,
+   "banrate": 0.3,
+   "games": 4498
+  },
+  "stratpool": {
+   "tier": "C",
+   "winrate": 47.0,
+   "pickrate": 9.7,
+   "banrate": 0.4,
+   "games": 8733
+  },
+  "scarlet-witch": {
+   "tier": "C",
+   "winrate": 48.8,
+   "pickrate": 6.9,
+   "banrate": 0.9,
+   "games": 6183
+  },
+  "black-cat": {
+   "tier": "C",
+   "winrate": 49.0,
+   "pickrate": 4.8,
+   "banrate": 9.5,
+   "games": 3966
+  },
+  "black-widow": {
+   "tier": "C",
+   "winrate": 48.5,
+   "pickrate": 6.9,
+   "banrate": 1.1,
+   "games": 6201
+  },
+  "dpspool": {
+   "tier": "C",
+   "winrate": 51.0,
+   "pickrate": 4.2,
+   "banrate": 1.3,
+   "games": 3784
+  },
+  "gorr": {
+   "tier": "C",
+   "winrate": 49.7,
+   "pickrate": 5.1,
+   "banrate": 1.1,
+   "games": 4573
+  },
+  "cloak-dagger": {
+   "tier": "C",
+   "winrate": 43.1,
+   "pickrate": 19.7,
+   "banrate": 1.6,
+   "games": 17549
+  },
+  "blade": {
+   "tier": "C",
+   "winrate": 48.9,
+   "pickrate": 5.3,
+   "banrate": 1.5,
+   "games": 4734
+  },
+  "hawkeye": {
+   "tier": "C",
+   "winrate": 51.1,
+   "pickrate": 3.2,
+   "banrate": 0.6,
+   "games": 2901
+  },
+  "black-panther": {
+   "tier": "C",
+   "winrate": 48.2,
+   "pickrate": 5.0,
+   "banrate": 2.8,
+   "games": 4431
+  },
+  "namor": {
+   "tier": "C",
+   "winrate": 43.5,
+   "pickrate": 10.3,
+   "banrate": 2.9,
+   "games": 9048
+  },
+  "iron-man": {
+   "tier": "C",
+   "winrate": 49.7,
+   "pickrate": 2.5,
+   "banrate": 0.3,
+   "games": 2253
+  },
+  "cyclops": {
+   "tier": "C",
+   "winrate": 43.0,
+   "pickrate": 8.7,
+   "banrate": 0.9,
+   "games": 7835
+  },
+  "moon-knight": {
+   "tier": "C",
+   "winrate": 47.3,
+   "pickrate": 4.1,
+   "banrate": 0.4,
+   "games": 3723
+  },
+  "wolverine": {
+   "tier": "D",
+   "winrate": 45.9,
+   "pickrate": 3.9,
+   "banrate": 1.8,
+   "games": 3457
+  },
+  "mister-fantastic": {
+   "tier": "D",
+   "winrate": 45.5,
+   "pickrate": 2.3,
+   "banrate": 0.3,
+   "games": 2034
+  },
+  "the-thing": {
+   "tier": "D",
+   "winrate": 42.4,
+   "pickrate": 4.6,
+   "banrate": 1.1,
+   "games": 4132
+  },
+  "squirrel-girl": {
+   "tier": "D",
+   "winrate": 34.4,
+   "pickrate": 1.1,
+   "banrate": 0.2,
+   "games": 1044
+  }
+ }
+}

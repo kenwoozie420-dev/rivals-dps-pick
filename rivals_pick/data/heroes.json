@@ -1,0 +1,943 @@
+{
+ "_comment": "Hand-written first draft. Edit freely: tags describe the hero, strong_vs/weak_vs describe DPS matchups. confidence=low means best guess.",
+ "heroes": [
+  {
+   "slug": "angela",
+   "name": "Angela",
+   "role": "vanguard",
+   "tags": [
+    "tank",
+    "dive",
+    "flyer",
+    "melee"
+   ]
+  },
+  {
+   "slug": "captain-america",
+   "name": "Captain America",
+   "role": "vanguard",
+   "tags": [
+    "tank",
+    "dive",
+    "barrier",
+    "melee"
+   ]
+  },
+  {
+   "slug": "devil-dinosaur",
+   "name": "Devil Dinosaur",
+   "role": "vanguard",
+   "tags": [
+    "tank",
+    "brawl",
+    "melee"
+   ]
+  },
+  {
+   "slug": "doctor-strange",
+   "name": "Doctor Strange",
+   "role": "vanguard",
+   "tags": [
+    "tank",
+    "barrier",
+    "brawl"
+   ]
+  },
+  {
+   "slug": "dracula",
+   "name": "Dracula",
+   "role": "vanguard",
+   "tags": [
+    "tank",
+    "brawl",
+    "melee"
+   ]
+  },
+  {
+   "slug": "emma-frost",
+   "name": "Emma Frost",
+   "role": "vanguard",
+   "tags": [
+    "tank",
+    "barrier",
+    "brawl"
+   ]
+  },
+  {
+   "slug": "groot",
+   "name": "Groot",
+   "role": "vanguard",
+   "tags": [
+    "tank",
+    "barrier",
+    "brawl",
+    "zone"
+   ]
+  },
+  {
+   "slug": "bruce-banner",
+   "name": "Hulk",
+   "role": "vanguard",
+   "tags": [
+    "tank",
+    "dive",
+    "melee"
+   ]
+  },
+  {
+   "slug": "magneto",
+   "name": "Magneto",
+   "role": "vanguard",
+   "tags": [
+    "tank",
+    "barrier",
+    "poke"
+   ]
+  },
+  {
+   "slug": "peni-parker",
+   "name": "Peni Parker",
+   "role": "vanguard",
+   "tags": [
+    "tank",
+    "zone",
+    "brawl"
+   ]
+  },
+  {
+   "slug": "rogue",
+   "name": "Rogue",
+   "role": "vanguard",
+   "tags": [
+    "tank",
+    "brawl",
+    "melee"
+   ]
+  },
+  {
+   "slug": "tankpool",
+   "name": "Deadpool (Vanguard)",
+   "role": "vanguard",
+   "tags": [
+    "tank",
+    "brawl"
+   ]
+  },
+  {
+   "slug": "the-hood",
+   "name": "The Hood",
+   "role": "vanguard",
+   "tags": [
+    "tank",
+    "brawl"
+   ]
+  },
+  {
+   "slug": "the-thing",
+   "name": "The Thing",
+   "role": "vanguard",
+   "tags": [
+    "tank",
+    "brawl",
+    "melee"
+   ]
+  },
+  {
+   "slug": "thor",
+   "name": "Thor",
+   "role": "vanguard",
+   "tags": [
+    "tank",
+    "brawl",
+    "melee"
+   ]
+  },
+  {
+   "slug": "venom",
+   "name": "Venom",
+   "role": "vanguard",
+   "tags": [
+    "tank",
+    "dive",
+    "melee"
+   ]
+  },
+  {
+   "slug": "black-cat",
+   "name": "Black Cat",
+   "role": "duelist",
+   "tags": [
+    "dive",
+    "melee",
+    "squishy"
+   ],
+   "strong_vs_tags": [
+    "poke",
+    "sustain"
+   ],
+   "weak_vs_tags": [
+    "cc",
+    "flyer"
+   ],
+   "strong_vs": [],
+   "weak_vs": [],
+   "confidence": "low"
+  },
+  {
+   "slug": "black-panther",
+   "name": "Black Panther",
+   "role": "duelist",
+   "tags": [
+    "dive",
+    "melee",
+    "squishy",
+    "burst"
+   ],
+   "strong_vs_tags": [
+    "poke",
+    "sustain"
+   ],
+   "weak_vs_tags": [
+    "cc",
+    "zone",
+    "barrier"
+   ],
+   "strong_vs": [
+    "hela",
+    "hawkeye"
+   ],
+   "weak_vs": [
+    "namor",
+    "mantis"
+   ],
+   "confidence": "high"
+  },
+  {
+   "slug": "black-widow",
+   "name": "Black Widow",
+   "role": "duelist",
+   "tags": [
+    "poke",
+    "hitscan",
+    "squishy"
+   ],
+   "strong_vs_tags": [
+    "flyer",
+    "barrier"
+   ],
+   "weak_vs_tags": [
+    "dive"
+   ],
+   "strong_vs": [],
+   "weak_vs": [
+    "spider-man",
+    "magik",
+    "psylocke"
+   ],
+   "confidence": "high"
+  },
+  {
+   "slug": "blade",
+   "name": "Blade",
+   "role": "duelist",
+   "tags": [
+    "melee",
+    "brawl",
+    "squishy"
+   ],
+   "strong_vs_tags": [
+    "sustain",
+    "tank",
+    "brawl"
+   ],
+   "weak_vs_tags": [
+    "flyer",
+    "poke"
+   ],
+   "strong_vs": [],
+   "weak_vs": [],
+   "confidence": "medium"
+  },
+  {
+   "slug": "cyclops",
+   "name": "Cyclops",
+   "role": "duelist",
+   "tags": [
+    "poke",
+    "hitscan",
+    "squishy"
+   ],
+   "strong_vs_tags": [
+    "flyer",
+    "poke"
+   ],
+   "weak_vs_tags": [
+    "dive"
+   ],
+   "strong_vs": [],
+   "weak_vs": [],
+   "confidence": "low"
+  },
+  {
+   "slug": "daredevil",
+   "name": "Daredevil",
+   "role": "duelist",
+   "tags": [
+    "dive",
+    "melee",
+    "squishy"
+   ],
+   "strong_vs_tags": [
+    "poke",
+    "sustain"
+   ],
+   "weak_vs_tags": [
+    "cc",
+    "flyer"
+   ],
+   "strong_vs": [],
+   "weak_vs": [],
+   "confidence": "low"
+  },
+  {
+   "slug": "dpspool",
+   "name": "Deadpool (Duelist)",
+   "role": "duelist",
+   "tags": [
+    "melee",
+    "squishy"
+   ],
+   "strong_vs_tags": [
+    "poke",
+    "sustain"
+   ],
+   "weak_vs_tags": [
+    "cc",
+    "flyer"
+   ],
+   "strong_vs": [],
+   "weak_vs": [],
+   "confidence": "low"
+  },
+  {
+   "slug": "elsa-bloodstone",
+   "name": "Elsa Bloodstone",
+   "role": "duelist",
+   "tags": [
+    "hitscan",
+    "squishy"
+   ],
+   "strong_vs_tags": [
+    "dive",
+    "tank"
+   ],
+   "weak_vs_tags": [
+    "poke"
+   ],
+   "strong_vs": [],
+   "weak_vs": [],
+   "confidence": "low"
+  },
+  {
+   "slug": "gorr",
+   "name": "Gorr",
+   "role": "duelist",
+   "tags": [
+    "brawl",
+    "melee",
+    "squishy"
+   ],
+   "strong_vs_tags": [
+    "tank",
+    "brawl"
+   ],
+   "weak_vs_tags": [
+    "flyer"
+   ],
+   "strong_vs": [],
+   "weak_vs": [],
+   "confidence": "low"
+  },
+  {
+   "slug": "hawkeye",
+   "name": "Hawkeye",
+   "role": "duelist",
+   "tags": [
+    "poke",
+    "burst",
+    "squishy"
+   ],
+   "strong_vs_tags": [
+    "poke",
+    "flyer"
+   ],
+   "weak_vs_tags": [
+    "dive"
+   ],
+   "strong_vs": [],
+   "weak_vs": [
+    "spider-man",
+    "black-panther"
+   ],
+   "confidence": "high"
+  },
+  {
+   "slug": "hela",
+   "name": "Hela",
+   "role": "duelist",
+   "tags": [
+    "poke",
+    "hitscan",
+    "burst",
+    "squishy"
+   ],
+   "strong_vs_tags": [
+    "flyer",
+    "melee"
+   ],
+   "weak_vs_tags": [
+    "dive"
+   ],
+   "strong_vs": [],
+   "weak_vs": [
+    "magik",
+    "psylocke",
+    "spider-man",
+    "black-panther"
+   ],
+   "confidence": "high"
+  },
+  {
+   "slug": "human-torch",
+   "name": "Human Torch",
+   "role": "duelist",
+   "tags": [
+    "flyer",
+    "zone",
+    "squishy"
+   ],
+   "strong_vs_tags": [
+    "brawl",
+    "melee",
+    "barrier"
+   ],
+   "weak_vs_tags": [
+    "hitscan"
+   ],
+   "strong_vs": [],
+   "weak_vs": [
+    "hela",
+    "the-punisher"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "slug": "iron-fist",
+   "name": "Iron Fist",
+   "role": "duelist",
+   "tags": [
+    "dive",
+    "melee",
+    "squishy"
+   ],
+   "strong_vs_tags": [
+    "poke",
+    "sustain"
+   ],
+   "weak_vs_tags": [
+    "cc",
+    "brawl"
+   ],
+   "strong_vs": [],
+   "weak_vs": [
+    "mantis"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "slug": "iron-man",
+   "name": "Iron Man",
+   "role": "duelist",
+   "tags": [
+    "flyer",
+    "poke",
+    "squishy"
+   ],
+   "strong_vs_tags": [
+    "brawl",
+    "melee",
+    "tank"
+   ],
+   "weak_vs_tags": [
+    "hitscan"
+   ],
+   "strong_vs": [],
+   "weak_vs": [
+    "hela",
+    "the-punisher",
+    "black-widow"
+   ],
+   "confidence": "high"
+  },
+  {
+   "slug": "magik",
+   "name": "Magik",
+   "role": "duelist",
+   "tags": [
+    "dive",
+    "melee",
+    "burst",
+    "squishy"
+   ],
+   "strong_vs_tags": [
+    "poke",
+    "sustain"
+   ],
+   "weak_vs_tags": [
+    "cc",
+    "brawl"
+   ],
+   "strong_vs": [
+    "hela",
+    "black-widow"
+   ],
+   "weak_vs": [
+    "mantis"
+   ],
+   "confidence": "high"
+  },
+  {
+   "slug": "mister-fantastic",
+   "name": "Mister Fantastic",
+   "role": "duelist",
+   "tags": [
+    "brawl",
+    "melee"
+   ],
+   "strong_vs_tags": [
+    "dive",
+    "melee"
+   ],
+   "weak_vs_tags": [
+    "flyer",
+    "poke"
+   ],
+   "strong_vs": [],
+   "weak_vs": [],
+   "confidence": "medium"
+  },
+  {
+   "slug": "moon-knight",
+   "name": "Moon Knight",
+   "role": "duelist",
+   "tags": [
+    "poke",
+    "burst",
+    "squishy"
+   ],
+   "strong_vs_tags": [
+    "brawl",
+    "tank"
+   ],
+   "weak_vs_tags": [
+    "dive"
+   ],
+   "strong_vs": [],
+   "weak_vs": [
+    "spider-man"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "slug": "namor",
+   "name": "Namor",
+   "role": "duelist",
+   "tags": [
+    "zone",
+    "poke",
+    "squishy"
+   ],
+   "strong_vs_tags": [
+    "dive",
+    "melee"
+   ],
+   "weak_vs_tags": [
+    "poke",
+    "flyer"
+   ],
+   "strong_vs": [
+    "spider-man",
+    "psylocke",
+    "black-panther"
+   ],
+   "weak_vs": [
+    "iron-man",
+    "storm"
+   ],
+   "confidence": "high"
+  },
+  {
+   "slug": "phoenix",
+   "name": "Phoenix",
+   "role": "duelist",
+   "tags": [
+    "flyer",
+    "burst",
+    "squishy"
+   ],
+   "strong_vs_tags": [
+    "brawl",
+    "melee",
+    "tank"
+   ],
+   "weak_vs_tags": [
+    "hitscan"
+   ],
+   "strong_vs": [],
+   "weak_vs": [
+    "hela"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "slug": "psylocke",
+   "name": "Psylocke",
+   "role": "duelist",
+   "tags": [
+    "dive",
+    "burst",
+    "squishy"
+   ],
+   "strong_vs_tags": [
+    "poke",
+    "sustain"
+   ],
+   "weak_vs_tags": [
+    "cc",
+    "zone"
+   ],
+   "strong_vs": [
+    "hela",
+    "the-punisher"
+   ],
+   "weak_vs": [
+    "namor"
+   ],
+   "confidence": "high"
+  },
+  {
+   "slug": "scarlet-witch",
+   "name": "Scarlet Witch",
+   "role": "duelist",
+   "tags": [
+    "brawl",
+    "squishy"
+   ],
+   "strong_vs_tags": [
+    "dive",
+    "melee",
+    "brawl"
+   ],
+   "weak_vs_tags": [
+    "poke",
+    "hitscan"
+   ],
+   "strong_vs": [],
+   "weak_vs": [],
+   "confidence": "medium"
+  },
+  {
+   "slug": "spider-man",
+   "name": "Spider-Man",
+   "role": "duelist",
+   "tags": [
+    "dive",
+    "burst",
+    "squishy"
+   ],
+   "strong_vs_tags": [
+    "poke",
+    "sustain"
+   ],
+   "weak_vs_tags": [
+    "cc",
+    "zone"
+   ],
+   "strong_vs": [
+    "hela",
+    "black-widow",
+    "hawkeye"
+   ],
+   "weak_vs": [
+    "namor",
+    "mantis"
+   ],
+   "confidence": "high"
+  },
+  {
+   "slug": "squirrel-girl",
+   "name": "Squirrel Girl",
+   "role": "duelist",
+   "tags": [
+    "poke",
+    "zone",
+    "squishy"
+   ],
+   "strong_vs_tags": [
+    "brawl",
+    "barrier"
+   ],
+   "weak_vs_tags": [
+    "dive",
+    "flyer"
+   ],
+   "strong_vs": [],
+   "weak_vs": [],
+   "confidence": "medium"
+  },
+  {
+   "slug": "star-lord",
+   "name": "Star-Lord",
+   "role": "duelist",
+   "tags": [
+    "hitscan",
+    "dive",
+    "squishy"
+   ],
+   "strong_vs_tags": [
+    "flyer",
+    "poke"
+   ],
+   "weak_vs_tags": [
+    "cc"
+   ],
+   "strong_vs": [],
+   "weak_vs": [
+    "namor"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "slug": "storm",
+   "name": "Storm",
+   "role": "duelist",
+   "tags": [
+    "flyer",
+    "poke",
+    "squishy"
+   ],
+   "strong_vs_tags": [
+    "melee",
+    "brawl"
+   ],
+   "weak_vs_tags": [
+    "hitscan"
+   ],
+   "strong_vs": [],
+   "weak_vs": [
+    "hela",
+    "the-punisher"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "slug": "the-punisher",
+   "name": "The Punisher",
+   "role": "duelist",
+   "tags": [
+    "hitscan",
+    "poke",
+    "squishy"
+   ],
+   "strong_vs_tags": [
+    "flyer",
+    "brawl"
+   ],
+   "weak_vs_tags": [
+    "dive"
+   ],
+   "strong_vs": [],
+   "weak_vs": [
+    "magik",
+    "psylocke",
+    "spider-man",
+    "black-panther"
+   ],
+   "confidence": "high"
+  },
+  {
+   "slug": "winter-soldier",
+   "name": "Winter Soldier",
+   "role": "duelist",
+   "tags": [
+    "brawl",
+    "burst",
+    "squishy"
+   ],
+   "strong_vs_tags": [
+    "brawl",
+    "tank"
+   ],
+   "weak_vs_tags": [
+    "poke",
+    "flyer"
+   ],
+   "strong_vs": [],
+   "weak_vs": [],
+   "confidence": "medium"
+  },
+  {
+   "slug": "wolverine",
+   "name": "Wolverine",
+   "role": "duelist",
+   "tags": [
+    "dive",
+    "melee",
+    "brawl"
+   ],
+   "strong_vs_tags": [
+    "tank",
+    "brawl"
+   ],
+   "weak_vs_tags": [
+    "flyer",
+    "poke"
+   ],
+   "strong_vs": [],
+   "weak_vs": [],
+   "confidence": "medium"
+  },
+  {
+   "slug": "adam-warlock",
+   "name": "Adam Warlock",
+   "role": "strategist",
+   "tags": [
+    "sustain",
+    "squishy"
+   ]
+  },
+  {
+   "slug": "cloak-dagger",
+   "name": "Cloak & Dagger",
+   "role": "strategist",
+   "tags": [
+    "sustain",
+    "squishy"
+   ]
+  },
+  {
+   "slug": "gambit",
+   "name": "Gambit",
+   "role": "strategist",
+   "tags": [
+    "sustain",
+    "brawl",
+    "squishy"
+   ]
+  },
+  {
+   "slug": "invisible-woman",
+   "name": "Invisible Woman",
+   "role": "strategist",
+   "tags": [
+    "sustain",
+    "barrier",
+    "squishy"
+   ]
+  },
+  {
+   "slug": "jeff-the-land-shark",
+   "name": "Jeff the Land Shark",
+   "role": "strategist",
+   "tags": [
+    "sustain",
+    "cc",
+    "squishy"
+   ]
+  },
+  {
+   "slug": "jubilee",
+   "name": "Jubilee",
+   "role": "strategist",
+   "tags": [
+    "sustain",
+    "squishy"
+   ]
+  },
+  {
+   "slug": "loki",
+   "name": "Loki",
+   "role": "strategist",
+   "tags": [
+    "sustain",
+    "squishy"
+   ]
+  },
+  {
+   "slug": "luna-snow",
+   "name": "Luna Snow",
+   "role": "strategist",
+   "tags": [
+    "sustain",
+    "cc",
+    "squishy"
+   ]
+  },
+  {
+   "slug": "mantis",
+   "name": "Mantis",
+   "role": "strategist",
+   "tags": [
+    "sustain",
+    "cc",
+    "squishy"
+   ]
+  },
+  {
+   "slug": "nightcrawler",
+   "name": "Nightcrawler",
+   "role": "strategist",
+   "tags": [
+    "sustain",
+    "squishy"
+   ]
+  },
+  {
+   "slug": "rocket-raccoon",
+   "name": "Rocket Raccoon",
+   "role": "strategist",
+   "tags": [
+    "sustain",
+    "squishy"
+   ]
+  },
+  {
+   "slug": "stratpool",
+   "name": "Deadpool (Strategist)",
+   "role": "strategist",
+   "tags": [
+    "sustain",
+    "squishy"
+   ]
+  },
+  {
+   "slug": "ultron",
+   "name": "Ultron",
+   "role": "strategist",
+   "tags": [
+    "flyer",
+    "sustain",
+    "squishy"
+   ]
+  },
+  {
+   "slug": "white-fox",
+   "name": "White Fox",
+   "role": "strategist",
+   "tags": [
+    "sustain",
+    "squishy"
+   ]
+  }
+ ]
+}

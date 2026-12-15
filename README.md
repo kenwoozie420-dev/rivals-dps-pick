@@ -1,0 +1,50 @@
+# Rivals DPS Pick
+
+A small Windows app for Marvel Rivals: click the enemy team and the banned heroes,
+and it suggests the best DPS (or tank / support) picks for that match.
+
+## How it decides
+
+Each available hero gets a score from two parts:
+
+1. **Meta** from [rivalsdata.com](https://rivalsdata.com/stats): win rate (small samples are pulled
+   toward 50%) plus a bonus for its tier. The app refreshes this at most every 12 hours and caches it.
+   If the site can't be reached it uses the last cache, then the snapshot bundled in the app.
+2. **Counters**: hand-written matchup rules in `heroes.json` (for example "hitscan is good vs flyers",
+   "divers are weak vs crowd control"). rivalsdata.com's own Counters page is still "Coming Soon";
+   once it ships, the app can switch to that data.
+
+The slider in the app sets how much counters matter compared with meta.
+
+Banned heroes and heroes already on your team are skipped. The enemy having a hero doesn't stop you
+from picking it too.
+
+## Safety
+
+Everything is entered by hand. The app does **not** read game memory, network traffic or your screen.
+NetEase's Fair Play Notice of Dec 10, 2026 says plugins that read hidden ban/pick info are cheating
+and can get accounts banned, so automatic detection is deliberately left out.
+
+## Editing the counters
+
+On first run the app copies `heroes.json` to `%APPDATA%\RivalsDPSPick\heroes.json`. Edit that file
+(tags, `strong_vs_tags`, `weak_vs_tags`, `strong_vs`, `weak_vs`) and restart the app.
+Delete it to go back to the defaults. Heroes marked `"confidence": "low"` are rough guesses.
+
+Tags used: `tank`, `dive`, `brawl`, `poke`, `flyer`, `melee`, `hitscan`, `burst`, `barrier`,
+`sustain`, `cc`, `zone`, `squishy`.
+
+## Getting the .exe
+
+Every push to `main` builds `RivalsDPSPick.exe` on GitHub Actions (Actions tab, latest run,
+**Artifacts**). Pushing a tag like `v0.1.0` also attaches the exe to a GitHub Release.
+
+## Running from source
+
+```
+python -m pip install -r requirements-dev.txt
+python -m pytest -q
+python run.py
+```
+
+Not affiliated with NetEase, Marvel or rivalsdata.com.
