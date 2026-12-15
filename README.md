@@ -27,6 +27,8 @@ Press **F12** anywhere, including in game, to show or hide the window. With **Ov
 (the default) the window stays on top of the game and is slightly see-through. Run the game in
 **Borderless** or **Windowed** display mode; in exclusive Fullscreen, Windows can't draw another
 window over the game. The app is a separate window: it doesn't hook into or draw inside the game.
+Windows reserves F12 for debuggers, so instead of a registered hotkey the app checks F12's
+pressed state about 25 times a second (no keyboard hook).
 F12 is also Steam's default screenshot key; if that bothers you, change Steam's key.
 
 ## Your profile and hero pool

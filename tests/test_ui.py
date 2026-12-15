@@ -80,7 +80,14 @@ def test_toggle_visible_and_hotkey_noop_off_windows(window):
     assert not w.isVisible()
     w.toggle_visible()
     assert w.isVisible()
-    hk = GlobalHotkey(QtWidgets.QApplication.instance(), int(w.winId()), "F12", w.toggle_visible)
+    hk = GlobalHotkey("F12", w.toggle_visible)
+    hk.press(True)   # key down hides
+    assert not w.isVisible()
+    hk.press(True)   # still held: no repeat
+    assert not w.isVisible()
+    hk.press(False)
+    hk.press(True)   # pressed again: shows
+    assert w.isVisible()
     hk.unregister()
 
 
@@ -115,8 +122,9 @@ def test_empty_slot_jumps_to_step_and_quick_ban(window):
 def test_role_hint(window):
     w = window
     w.set_step("ally")
-    for s in ["hela", "magik", "storm", "mantis"]:
+    for s in ["groot", "hela", "magik", "storm", "mantis"]:
         w.toggle(s)
     assert not w.role_hint.isHidden() and w.role_hint.property("role") == "vanguard"
+    assert "Tank or Support" in w.role_hint.text()
     w._take_hint()
     assert w.suggest_role == "vanguard" and w.role_hint.isHidden()

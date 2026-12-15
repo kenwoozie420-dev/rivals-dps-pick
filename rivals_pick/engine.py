@@ -76,14 +76,24 @@ def comp_bonus(hero: dict, enemies: list[dict]) -> tuple[float, list[str]]:
     return total, reasons
 
 
-def missing_role(allies: list[dict]) -> str | None:
-    """With 2-2-2 as the baseline, the role your team is shortest on (None if no team yet)."""
+def missing_roles(allies: list[dict]) -> list[str]:
+    """With 2-2-2 as the baseline, the roles your team is shortest on, most missing first.
+
+    Ties keep all of them (1-3-1 -> tank or support). DPS comes first on a tie.
+    """
     if not allies:
-        return None
+        return []
     c = role_counts(allies)
     need = {r: 2 - c[r] for r in ROLE_ORDER}
-    best = max(ROLE_ORDER, key=lambda r: (need[r], r == "duelist"))
-    return best if need[best] > 0 else None
+    top = max(need.values())
+    if top <= 0:
+        return []
+    return sorted((r for r in ROLE_ORDER if need[r] == top), key=lambda r: r != "duelist")
+
+
+def missing_role(allies: list[dict]) -> str | None:
+    roles = missing_roles(allies)
+    return roles[0] if roles else None
 
 
 def ban_suggestions(meta: dict, heroes: list[dict], exclude: list[str], top: int = 8) -> list[str]:

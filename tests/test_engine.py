@@ -73,6 +73,8 @@ def test_missing_role(tmp_path):
     assert engine.missing_role([]) is None
     assert engine.missing_role([by[s] for s in ["hela", "magik", "storm", "mantis", "luna-snow"]]) == "vanguard"
     assert engine.missing_role([by[s] for s in ["thor", "groot", "hela", "mantis", "luna-snow"]]) == "duelist"
+    one_three_one = [by[s] for s in ["groot", "dpspool", "hela", "hawkeye", "jubilee"]]
+    assert engine.missing_roles(one_three_one) == ["vanguard", "strategist"]
 
 
 def test_ban_suggestions_skip_taken(tmp_path):

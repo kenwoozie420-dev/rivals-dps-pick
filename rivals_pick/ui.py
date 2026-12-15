@@ -615,10 +615,12 @@ class Window(QMainWindow):
         self.comp.setText(engine.describe_comp(enemies) if enemies else
                           "Add enemy heroes to see counters. Until then, picks are by meta only.")
         allies = [self.by_slug[s] for s in self.picks["ally"]]
-        need = engine.missing_role(allies) if len(allies) >= 4 else None
-        if need and need != self.suggest_role:
-            self.role_hint.setText(f"Your team: {engine.role_shape(allies)}  →  you should go "
-                                   f"{engine.ROLE_TAB[need]} (click)")
+        needs = engine.missing_roles(allies) if len(allies) >= 4 else []
+        need = needs[0] if needs else None
+        if need and self.suggest_role not in needs:
+            options = " or ".join(engine.ROLE_TAB[r] for r in needs)
+            self.role_hint.setText(f"Your team is {engine.role_shape(allies)}  →  you should go {options}"
+                                   f"  (click for {engine.ROLE_TAB[need]})")
             self.role_hint.setProperty("role", need)
             self.role_hint.show()
         else:
@@ -739,9 +741,7 @@ def main():
     w._on_top(w.overlay.isChecked(), show=False)
     w.show()
     from .hotkey import GlobalHotkey
-    hk = GlobalHotkey(app, int(w.winId()), "F12", w.toggle_visible)
-    if sys.platform.startswith("win") and not hk.ok:
-        w.overlay.setText("Overlay  (F12 is taken by another app)")
+    hk = GlobalHotkey("F12", w.toggle_visible, app)
     code = app.exec()
     hk.unregister()
     sys.exit(code)

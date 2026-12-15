@@ -1,45 +1,47 @@
-"""System-wide hotkey (Windows) to show/hide the app while the game has focus.
+"""System-wide F-key (Windows) to show/hide the app while the game has focus.
 
-Uses the standard Windows RegisterHotKey API, the same mechanism Discord or
-OBS use for their shortcuts. It does not touch the game process at all.
+Windows reserves F12 for debuggers, so RegisterHotKey refuses it. Instead we
+check the key's up/down state about 25 times a second with GetAsyncKeyState.
+That only reads whether the key is pressed: no keyboard hook, nothing injected,
+and the game process is never touched.
 """
 from __future__ import annotations
 
 import sys
 from typing import Callable
 
-from PySide6.QtCore import QAbstractNativeEventFilter
+from PySide6.QtCore import QObject, QTimer
 
-WM_HOTKEY = 0x0312
-MOD_NOREPEAT = 0x4000
-VK = {f"F{i}": 0x6F + i for i in range(1, 13)}  # F1=0x70 ... F12=0x7B
-HOTKEY_ID = 0xB15
+VK = {f"F{i}": 0x6F + i for i in range(1, 25)}  # F1=0x70 ... F12=0x7B
+POLL_MS = 40
 
 
-class GlobalHotkey(QAbstractNativeEventFilter):
-    def __init__(self, app, hwnd: int, key: str, callback: Callable[[], None]):
-        super().__init__()
+class GlobalHotkey(QObject):
+    def __init__(self, key: str, callback: Callable[[], None], parent: QObject | None = None):
+        super().__init__(parent)
         self.callback = callback
-        self.hwnd = hwnd
+        self.vk = VK[key]
+        self.down = False
         self.ok = False
-        if not sys.platform.startswith("win"):
-            return
-        import ctypes
-        self.user32 = ctypes.windll.user32
-        self.ok = bool(self.user32.RegisterHotKey(hwnd, HOTKEY_ID, MOD_NOREPEAT, VK[key]))
-        if self.ok:
-            app.installNativeEventFilter(self)
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self._poll)
+        if sys.platform.startswith("win"):
+            import ctypes
+            self._state = ctypes.windll.user32.GetAsyncKeyState
+            self.ok = True
+            self.timer.start(POLL_MS)
 
-    def nativeEventFilter(self, event_type, message):
-        if event_type in (b"windows_generic_MSG", "windows_generic_MSG"):
-            from ctypes import wintypes
-            msg = wintypes.MSG.from_address(int(message))
-            if msg.message == WM_HOTKEY and msg.wParam == HOTKEY_ID:
-                self.callback()
-                return True, 0
-        return False, 0
+    def _poll(self):
+        pressed = bool(self._state(self.vk) & 0x8000)
+        if pressed and not self.down:
+            self.callback()
+        self.down = pressed
+
+    def press(self, pressed: bool):
+        """Feed a key state by hand (used by tests and non-Windows builds)."""
+        self._state = lambda _vk: 0x8000 if pressed else 0
+        self._poll()
 
     def unregister(self):
-        if self.ok:
-            self.user32.UnregisterHotKey(self.hwnd, HOTKEY_ID)
-            self.ok = False
+        self.timer.stop()
+        self.ok = False
