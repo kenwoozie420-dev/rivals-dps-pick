@@ -424,6 +424,7 @@ class TabWatcher(QObject):
         self.info = foreground_info
         self.status = "Tab not pressed in a match yet"
         self.down_since: float | None = None
+        self.pending = False
         self.last_shot = float("-inf")
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._poll)
@@ -441,28 +442,40 @@ class TabWatcher(QObject):
         self.down_since = None
 
     def _poll(self, now: float | None = None):
+        """A tap or a hold both count: the shot is taken HOLD_MS after Tab went down (the scoreboard
+        needs a moment to appear), then every REPEAT_MS while Tab stays held."""
         now = time.monotonic() if now is None else now
-        pressed = bool(self._state and self._state(VK_TAB) & 0x8000)
-        if not pressed:
-            self.down_since = None
-            return
-        if self.down_since is None:
+        state = self._state(VK_TAB) if self._state else 0
+        pressed = bool(state & 0x8000)
+        tapped = bool(state & 1)  # went down since the last check, even if already released
+        if (pressed or tapped) and self.down_since is None:
             self.down_since = now
+            self.pending = True
+            self.status = time.strftime("%H:%M:%S") + "  Tab pressed"
+        if self.down_since is None:
             return
         held = (now - self.down_since) * 1000
-        if held >= HOLD_MS and (now - self.last_shot) * 1000 >= REPEAT_MS:
+        due = self.pending and held >= HOLD_MS
+        again = pressed and held >= HOLD_MS and (now - self.last_shot) * 1000 >= REPEAT_MS
+        if due or again:
+            self.pending = False
             self.last_shot = now
-            if self.in_game():
-                self.status = time.strftime("%H:%M:%S") + "  Tab held in the game: screenshot taken"
-                self.on_capture(self.grab())
-            else:
-                title, exe = self.info()
-                if is_own(title, exe):
-                    self.status = (time.strftime("%H:%M:%S") + "  Tab went to this app, not the game: click into "
-                                   "the game (or press Esc here) and hold Tab again")
-                else:
-                    self.status = (time.strftime("%H:%M:%S") + f"  Tab held, but the window in front isn't the game: "
-                                   f"\"{title or '?'}\" ({exe or '?'})")
+            self._shoot()
+        if not pressed and not self.pending:
+            self.down_since = None
+
+    def _shoot(self):
+        if self.in_game():
+            self.status = time.strftime("%H:%M:%S") + "  Tab in the game: screenshot taken"
+            self.on_capture(self.grab())
+            return
+        title, exe = self.info()
+        if is_own(title, exe):
+            self.status = (time.strftime("%H:%M:%S") + "  Tab went to this app, not the game: click into "
+                           "the game (or press Esc here) and press Tab again")
+        else:
+            self.status = (time.strftime("%H:%M:%S") + f"  Tab pressed, but the window in front isn't the game: "
+                           f"\"{title or '?'}\" ({exe or '?'})")
 
     def feed(self, pressed: bool, now: float):
         """Drive the watcher by hand (tests)."""

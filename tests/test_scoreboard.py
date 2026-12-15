@@ -81,6 +81,16 @@ def test_tab_watcher_fires_only_when_held_in_game():
     w.feed(True, 3.0)
     w.feed(True, 4.0)
     assert len(shots) == 2
+    w.feed(False, 4.1)
+    # a quick tap (released before the scoreboard delay) still gets one shot
+    w.in_game = lambda: True
+    w.feed(True, 5.0)
+    w.feed(False, 5.1)
+    assert len(shots) == 2
+    w.feed(False, 5.4)
+    assert len(shots) == 3
+    w.feed(False, 6.0)
+    assert len(shots) == 3
 
 
 def test_save_capture_keeps_last_five(tmp_path):
