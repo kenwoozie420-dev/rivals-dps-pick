@@ -138,9 +138,10 @@ class Matcher:
 
     def guess(self, sig: list[float]) -> str | None:
         """Best-effort suggestion from the app's own icons, only to pre-fill the teach list."""
-        if not getattr(self, "icon_refs", None):
+        pool = list(self.refs) + list(getattr(self, "icon_refs", {}).items())
+        if not pool:
             return None
-        d, slug = min((distance(sig, r), s) for s, r in self.icon_refs.items())
+        d, slug = min((distance(sig, r), s) for s, r in pool)
         return slug if d < 0.8 else None
 
     def set_icons(self, icons: dict[str, QImage]):
