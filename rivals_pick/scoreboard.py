@@ -452,9 +452,17 @@ class TabWatcher(QObject):
         tapped = bool(state & 1)  # went down since the last check, even if already released
         if (pressed or tapped) and self.down_since is None:
             self.down_since = now
-            self.combo = self._modifier_held()  # Alt+Tab, Ctrl+Tab, Win+Tab: not the scoreboard
+            # Alt+Tab etc. switch windows: only a press made while the game is in front counts, and the
+            # game must still be in front when the shot is taken (checked in _shoot). Held keys like
+            # Ctrl (crouch) don't matter.
+            self.combo = not self.in_game()
             self.pending = not self.combo
-            self.status = time.strftime("%H:%M:%S") + ("  Alt/Ctrl/Win+Tab: ignored" if self.combo else "  Tab pressed")
+            if self.combo:
+                title, exe = self.info()
+                self.status = (time.strftime("%H:%M:%S") + "  Tab pressed outside the game"
+                               + ("  (this app had focus)" if is_own(title, exe) else ""))
+            else:
+                self.status = time.strftime("%H:%M:%S") + "  Tab pressed"
         if self.combo:
             if not pressed:
                 self.down_since = None
@@ -478,9 +486,6 @@ class TabWatcher(QObject):
         return any(self._state(vk) & 0x8000 for vk in MODIFIER_VKS)
 
     def _shoot(self):
-        if self._modifier_held():
-            self.status = time.strftime("%H:%M:%S") + "  Alt/Ctrl/Win+Tab: ignored"
-            return
         if self.in_game():
             self.status = time.strftime("%H:%M:%S") + "  Tab in the game: screenshot taken"
             self.on_capture(self.grab())

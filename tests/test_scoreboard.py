@@ -91,11 +91,22 @@ def test_tab_watcher_fires_only_when_held_in_game():
     assert len(shots) == 3
     w.feed(False, 6.0)
     assert len(shots) == 3
-    # Alt+Tab never takes a screenshot, even when Alt is let go first
+    # Alt+Tab into the game: Tab went down while another window was in front, so no shot
+    w.in_game = lambda: False
     w.feed(True, 7.0, alt=True)
+    w.in_game = lambda: True
     w.feed(True, 7.5, alt=False)
     w.feed(True, 9.9)
-    assert len(shots) == 3 and "ignored" in w.status
+    assert len(shots) == 3 and "outside the game" in w.status
+    # holding Ctrl (crouch) in the game doesn't block a normal Tab
+    w.feed(False, 9.95)
+    w._state = lambda vk: 0x8000 if vk in (0x09, 0x11) else 0
+    w._poll(9.96)
+    w._poll(10.4)
+    assert len(shots) == 4
+    w._state = lambda vk: 0
+    w._poll(10.5)
+    shots.pop()
     w.feed(False, 10.0)
     w.feed(True, 11.0)
     w.feed(True, 11.4)
