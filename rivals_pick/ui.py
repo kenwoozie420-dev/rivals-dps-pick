@@ -215,13 +215,16 @@ TILE_SMALL = 50
 
 
 class MiniOverlay(QWidget):
-    """Small frameless strip with the top 3 picks. Drag it anywhere; double-click opens the app."""
+    """Small always-on-top strip: bans, enemy team and your team (filled by Tab), plus the top 3 picks.
+    It never takes the keyboard from the game. Drag it anywhere; double-click opens the app."""
     open_main = Signal()
     moved = Signal(int, int)
+    ICON = 26
 
     def __init__(self):
         super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool)
         self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setAttribute(Qt.WA_ShowWithoutActivating)
         self.setWindowOpacity(0.93)
         self._drag: QPoint | None = None
         outer = QHBoxLayout(self)
@@ -229,28 +232,65 @@ class MiniOverlay(QWidget):
         self.box = QFrame(objectName="mini")
         self.box.setStyleSheet("#mini{background:rgba(13,15,19,225);border:1px solid #2c313b;border-radius:12px;}")
         outer.addWidget(self.box)
-        self.row = QHBoxLayout(self.box)
-        self.row.setContentsMargins(8, 6, 10, 6)
-        self.row.setSpacing(8)
-        self.setToolTip("Top picks. Drag to move, double-click to open the app.")
+        main = QHBoxLayout(self.box)
+        main.setContentsMargins(8, 6, 10, 6)
+        main.setSpacing(12)
+        self.teams = QGridLayout()
+        self.teams.setHorizontalSpacing(3)
+        self.teams.setVerticalSpacing(3)
+        main.addLayout(self.teams)
+        self.row = QVBoxLayout()
+        self.row.setSpacing(2)
+        main.addLayout(self.row)
+        self.setToolTip("Updates every time you press Tab in a match. Drag to move, double-click to open the app.")
         self.setCursor(Qt.SizeAllCursor)
+
+    def set_teams(self, rows: list[tuple[str, str, list[QPixmap], int]]):
+        """rows: (label, color, portraits, slots) for bans, enemy team, your team."""
+        while self.teams.count():
+            w = self.teams.takeAt(0).widget()
+            if w:
+                w.deleteLater()
+        for r, (label, color, pics, n) in enumerate(rows):
+            t = QLabel(f"<span style='color:{color};font-weight:700;font-size:10px'>{label}</span>")
+            t.setFixedWidth(44)
+            self.teams.addWidget(t, r, 0)
+            for i in range(n):
+                cell = QLabel()
+                cell.setFixedSize(self.ICON, self.ICON)
+                if i < len(pics):
+                    cell.setPixmap(pics[i])
+                else:
+                    cell.setStyleSheet("background:#1d2128;border-radius:5px;")
+                self.teams.addWidget(cell, r, i + 1)
+        self.adjustSize()
 
     def set_picks(self, items: list[tuple[QPixmap, str, str, str, bool]], title: str):
         while self.row.count():
-            w = self.row.takeAt(0).widget()
-            if w:
-                w.deleteLater()
-        t = QLabel(f"<span style='color:#ff7a45;font-weight:700;font-size:11px'>{title}</span>")
-        self.row.addWidget(t)
+            item = self.row.takeAt(0)
+            w = item.widget() or (item.layout() and None)
+            if item.widget():
+                item.widget().deleteLater()
+            elif item.layout():
+                lay = item.layout()
+                while lay.count():
+                    x = lay.takeAt(0).widget()
+                    if x:
+                        x.deleteLater()
+        self.row.addWidget(QLabel(f"<span style='color:#ff7a45;font-weight:700;font-size:10px'>BEST {title}</span>"))
         if not items:
             self.row.addWidget(QLabel("<span style='color:#8a8f98'>no picks</span>"))
         for pm, name, tier, color, new in items:
+            line = QHBoxLayout()
+            line.setSpacing(5)
             img = QLabel()
-            img.setPixmap(pm)
-            self.row.addWidget(img)
-            badge = " <span style='color:#2ecc9a;font-size:10px'>NEW</span>" if new else ""
-            self.row.addWidget(QLabel(f"<b>{name}</b>{badge}<br><span style='background:{color};color:#0d0f13;"
-                                      f"font-weight:700'>&nbsp;{tier}&nbsp;</span>"))
+            img.setPixmap(pm.scaled(22, 22, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+            line.addWidget(img)
+            badge = " <span style='color:#2ecc9a;font-size:9px'>NEW</span>" if new else ""
+            line.addWidget(QLabel(f"<span style='background:{color};color:#0d0f13;font-weight:700;font-size:10px'>"
+                                  f"&nbsp;{tier}&nbsp;</span> <b style='font-size:11px'>{name}</b>{badge}"))
+            line.addStretch(1)
+            self.row.addLayout(line)
         self.adjustSize()
 
     def mousePressEvent(self, e):
@@ -402,7 +442,7 @@ class Window(QMainWindow):
         self.compact = QAction("Compact (hide hero grid)", self, checkable=True)
         self.compact.setChecked(self.settings.data.get("compact", False))
         self.compact.toggled.connect(self._set_compact)
-        self.mini_action = QAction("Mini overlay with top 3 picks", self, checkable=True)
+        self.mini_action = QAction("Top overlay: bans, both teams and top 3 picks", self, checkable=True)
         self.mini_action.setChecked(self.settings.data.get("mini", False))
         self.mini_action.toggled.connect(self._set_mini)
         self.only_pool = QAction("Only suggest my ★ heroes", self, checkable=True)
@@ -858,7 +898,16 @@ class Window(QMainWindow):
         self.redraw()
 
     # ---------- drawing ----------
+    def _draw_strip(self):
+        size = MiniOverlay.ICON
+        pix = lambda slugs: [self.pix(x, size) for x in slugs]
+        mine = ([self.played] if self.played in self.by_slug else []) + self.picks["ally"]
+        self.mini.set_teams([("BANS", "#ff4d5e", pix(self.picks["ban"]), 6),
+                             ("ENEMY", "#ff9f1c", pix(self.picks["enemy"]), 6),
+                             ("TEAM", "#3d8bfd", pix(mine), 6)])
+
     def redraw(self):
+        self._draw_strip()
         for i, (key, title, color, n) in enumerate(STEPS, 1):
             tr = self.team_rows[key]
             active = key == self.step
@@ -1074,6 +1123,8 @@ class Window(QMainWindow):
         if save:
             self.settings.data["tab_read"] = on
             self.settings.save()
+            if on and not self.mini_action.isChecked():
+                self.mini_action.setChecked(True)  # the strip is where Tab results show up in game
         (self.tab_watcher.start if on else self.tab_watcher.stop)()
 
     last_reading = None

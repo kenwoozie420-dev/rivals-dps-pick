@@ -33,7 +33,7 @@
 | Mark heroes you play | Right-click a portrait (★). Starred heroes get a boost |
 | Back to the game | **Esc** (clears the search first). In overlay mode the window stays visible and never takes the keyboard from the game, except while you type in the search box |
 | New match | **New match** button or **Ctrl+R** |
-| Mini overlay (top 3 only) | ⚙ → Display → **Mini overlay**. Drag it anywhere, double-click to open the full app |
+| Top overlay (bans, enemy, your team + top 3 picks) | ⚙ → Display → **Top overlay**. Stays on screen without taking the keyboard, updates on every Tab. Drag it anywhere, double-click to open the full app |
 | Log a result | Click the hero you played (▶ played), then **Won** / **Lost** |
 | Fill your ★ pool from rivalsdata | ⚙ → **Hero pool**: open your profile in the browser, Ctrl+A, Ctrl+C, paste, **Detect** |
 | See or reset your record | ⚙ → **My stats** (per hero and per enemy comp type, **Reset stats** button) |
