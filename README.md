@@ -36,8 +36,11 @@ Tags used: `tank`, `dive`, `brawl`, `poke`, `flyer`, `melee`, `hitscan`, `burst`
 
 ## Getting the .exe
 
-Every push to `main` builds `RivalsDPSPick.exe` on GitHub Actions (Actions tab, latest run,
-**Artifacts**). Pushing a tag like `v0.1.0` also attaches the exe to a GitHub Release.
+Download `RivalsDPSPick.exe` from the **Latest build** release on the Releases page. Every push to
+`main` rebuilds it on GitHub Actions. Pushing a tag like `v0.1.0` also makes a versioned release.
+
+Windows SmartScreen may warn that the exe is from an unknown publisher, because it isn't code-signed.
+Click **More info**, then **Run anyway**.
 
 ## Running from source
 

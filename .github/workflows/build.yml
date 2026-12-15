@@ -28,7 +28,16 @@ jobs:
         with:
           name: RivalsDPSPick
           path: dist/RivalsDPSPick.exe
-      - name: Publish release
+      - name: Publish "latest" release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest dist/RivalsDPSPick.exe --target "$GITHUB_SHA" \
+            --title "Latest build" --notes "Built from ${GITHUB_SHA::7}. Download RivalsDPSPick.exe below."
+      - name: Publish version release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
