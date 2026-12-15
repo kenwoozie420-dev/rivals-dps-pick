@@ -90,7 +90,7 @@
     "dive",
     "melee"
    ],
-   "wiki_name": "Bruce Banner"
+   "wiki_name": "Hulk"
   },
   {
    "slug": "magneto",
@@ -371,7 +371,7 @@
     "melee",
     "squishy"
    ],
-   "wiki_name": "Gorr the God Butcher",
+   "wiki_name": "Gorr",
    "strong_vs_tags": [
     "tank",
     "brawl"

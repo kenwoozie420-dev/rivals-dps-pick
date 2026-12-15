@@ -98,6 +98,8 @@ def get_meta(cache_file: Path, snapshot: dict, force: bool = False,
         return meta, f"Meta updated from rivalsdata.com ({len(stats)} heroes)"
     except Exception as e:  # network, parsing, anything: fall back quietly
         reason = type(e).__name__
+        if getattr(e, "code", None) in (401, 403, 429):
+            reason = "the site refused automatic access"
         if cached:
             return cached, f"Couldn't update ({reason}); using cache from {cached['fetched_at'][:10]}"
         return snapshot, f"Couldn't reach rivalsdata.com ({reason}); using bundled snapshot from {snapshot['fetched_at'][:10]}"

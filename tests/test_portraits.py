@@ -41,3 +41,11 @@ def test_user_png_wins(tmp_path):
 def test_not_found_returns_none(tmp_path):
     get = lambda url: json.dumps({"query": {"pages": {}}}).encode()
     assert portraits.download_portrait(tmp_path, "x", "X", get=get) is None
+
+
+def test_every_hero_has_a_bundled_portrait(tmp_path):
+    from rivals_pick import data_store
+    for h in data_store.load_heroes(tmp_path):
+        p = portraits.local_portrait(tmp_path, h["slug"])
+        assert p is not None and p.parent == portraits.BUNDLED, h["slug"]
+        assert p.read_bytes()[:4] == b"\x89PNG"

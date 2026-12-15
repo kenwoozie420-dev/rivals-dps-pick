@@ -6,10 +6,10 @@ picks for that match.
 
 ## Hero portraits
 
-On first run the app downloads each hero's icon from the Marvel Rivals fandom wiki and caches it in
-`%APPDATA%\RivalsDPSPick\portraits`. Until a portrait is downloaded, the hero shows as a colored tile
-with initials. To use your own image, drop `<slug>.png` (for example `spider-man.png`) in that folder;
-it always wins over the download.
+The in-game hero icons ship inside the app (sourced from the Marvel Rivals fandom wiki). To use your
+own image, drop `<slug>.png` (for example `spider-man.png`) in `%APPDATA%\\RivalsDPSPick\\portraits`;
+it always wins. Heroes released after this build are downloaded from the wiki on first run, and show
+as a colored tile with initials until then.
 
 ## How it decides
 

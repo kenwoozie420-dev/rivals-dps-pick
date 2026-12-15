@@ -1,9 +1,9 @@
-"""Hero portraits: downloaded once from the Marvel Rivals fandom wiki and cached.
+"""Hero portraits (the in-game hero select icons).
 
 Lookup order for each hero:
 1. A file you drop in %APPDATA%\\RivalsDPSPick\\portraits\\<slug>.png (always wins)
-2. The cached download in the same folder (<slug>.img)
-3. The wiki's image search (MediaWiki API), then saved to the cache
+2. The portrait bundled with the app (rivals_pick/data/portraits)
+3. For heroes newer than the app: a cached or fresh download from the Marvel Rivals wiki
 If all fail, the UI draws a colored tile with the hero's initials.
 """
 from __future__ import annotations
@@ -15,7 +15,8 @@ from pathlib import Path
 
 WIKI_API = "https://marvelrivals.fandom.com/api.php"
 USER_AGENT = "RivalsDPSPick/0.2 (desktop helper; caches portraits)"
-SEARCH_PATTERNS = ("{name} Default Costume LoC Icon", "Hero Card {name}", "{name} icon")
+BUNDLED = Path(__file__).resolve().parent / "data" / "portraits"
+SEARCH_PATTERNS = ("{name} DEFAULT Table Icon", "{name} Default Costume LoC Icon", "Hero Card {name}", "{name} icon")
 
 
 def portrait_dir(user_dir: Path) -> Path:
@@ -24,12 +25,16 @@ def portrait_dir(user_dir: Path) -> Path:
     return d
 
 
-def local_portrait(folder: Path, slug: str) -> Path | None:
-    for name in (f"{slug}.png", f"{slug}.jpg", f"{slug}.webp", f"{slug}.img"):
+def local_portrait(folder: Path, slug: str, bundled: Path | None = BUNDLED) -> Path | None:
+    for name in (f"{slug}.png", f"{slug}.jpg", f"{slug}.webp"):
         p = folder / name
         if p.exists() and p.stat().st_size > 0:
             return p
-    return None
+    b = bundled / f"{slug}.png" if bundled else None
+    if b and b.exists():
+        return b
+    p = folder / f"{slug}.img"
+    return p if p.exists() and p.stat().st_size > 0 else None
 
 
 def _get(url: str, timeout: float = 10) -> bytes:
@@ -71,7 +76,7 @@ def find_portrait_url(name: str, get=_get) -> str | None:
 
 def download_portrait(folder: Path, slug: str, wiki_name: str, get=_get) -> Path | None:
     """Fetch and cache one portrait. Returns the file, or None if not found."""
-    existing = local_portrait(folder, slug)
+    existing = local_portrait(folder, slug, bundled=None)
     if existing:
         return existing
     url = find_portrait_url(wiki_name, get)
