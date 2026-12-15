@@ -81,3 +81,16 @@ def test_ban_suggestions_skip_taken(tmp_path):
     heroes, meta = heroes_and_meta(tmp_path)
     top = engine.ban_suggestions(meta, heroes, exclude=["devil-dinosaur"], top=3)
     assert top[0] == "gambit" and "devil-dinosaur" not in top and len(top) == 3
+
+
+def test_match_heroes(tmp_path):
+    heroes, _ = heroes_and_meta(tmp_path)
+    first = lambda q: engine.match_heroes(heroes, q)[0]["slug"]
+    assert first("sp") == "spider-man"
+    assert first("sl") == "star-lord"
+    assert first("ws") == "winter-soldier"
+    assert first("punisher") == "the-punisher"
+    assert first("cnd") == "cloak-dagger"
+    assert first("hulk") == "bruce-banner"
+    assert first("mag") in {"magik", "magneto"}
+    assert engine.match_heroes(heroes, "zzz") == []

@@ -21,6 +21,15 @@ as a colored tile with initials until then.
   a boost against it: anti-tank heroes vs triple tank, burst/backline divers vs triple support,
   burst vs triple DPS. With 4+ teammates entered, a yellow bar suggests the role your team is missing.
 
+## Keyboard (fastest for mid-match swaps)
+
+- **1–6**: select an enemy slot, then type 2–3 letters of the new hero and press **Enter**
+- **Ctrl+1–5**: same for your team
+- Typing a hero + **Enter** with no slot selected adds it to the current step
+- **Esc** clears the search, then hides the window (back to the game)
+- Short names work: `sl` Star-Lord, `ws` Winter Soldier, `cnd` Cloak & Dagger, `hulk`, `doc`
+- **Compact** hides the portrait grid so only the slots, typing box and picks remain
+
 ## Overlay (F12)
 
 Press **F12** anywhere, including in game, to show or hide the window. With **Overlay** ticked

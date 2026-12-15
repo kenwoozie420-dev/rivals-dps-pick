@@ -128,3 +128,35 @@ def test_role_hint(window):
     assert "Tank or Support" in w.role_hint.text()
     w._take_hint()
     assert w.suggest_role == "vanguard" and w.role_hint.isHidden()
+
+
+def test_keyboard_swap_flow(window):
+    from PySide6.QtCore import Qt
+    w = window
+    w.set_step("enemy")
+    for s in ["thor", "groot", "hela", "magik", "mantis", "luna-snow"]:
+        w.toggle(s)
+    assert w.handle_key(Qt.Key_3, Qt.NoModifier)       # enemy slot 3 (Hela)
+    assert w.selected == ("enemy", 2)
+    w.search.setText("hawk")
+    assert w.match_row.count() >= 1
+    w.handle_key(Qt.Key_Return, Qt.NoModifier)
+    assert w.picks["enemy"][2] == "hawkeye" and w.search.text() == ""
+    w.handle_key(Qt.Key_2, Qt.ControlModifier)        # your slot 2 is empty -> jump to Your team
+    assert w.step == "ally" and w.selected is None
+    w.search.setText("sl")
+    w.handle_key(Qt.Key_Enter, Qt.NoModifier)
+    assert w.picks["ally"] == ["star-lord"]
+
+
+def test_escape_and_compact(window):
+    from PySide6.QtCore import Qt
+    w = window
+    w.show()
+    w.search.setText("x")
+    w.handle_key(Qt.Key_Escape, Qt.NoModifier)
+    assert w.search.text() == "" and w.isVisible()
+    w.handle_key(Qt.Key_Escape, Qt.NoModifier)
+    assert not w.isVisible()
+    w.compact.setChecked(True)
+    assert w.scroll.isHidden() and w.settings.data["compact"] is True

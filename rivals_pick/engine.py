@@ -189,3 +189,35 @@ def suggest(heroes: list[dict], meta: dict, enemy: list[str], bans: list[str],
                               reasons, h.get("confidence", "medium")))
     out.sort(key=lambda s: s.score, reverse=True)
     return out[:top]
+
+
+ALIASES = {"cnd": "cloak-dagger", "c&d": "cloak-dagger", "jeff": "jeff-the-land-shark", "doc": "doctor-strange",
+           "strange": "doctor-strange", "pool": "dpspool", "dp": "dpspool", "hulk": "bruce-banner",
+           "banner": "bruce-banner", "punisher": "the-punisher", "thing": "the-thing", "hood": "the-hood"}
+
+
+def match_heroes(heroes: list[dict], query: str) -> list[dict]:
+    """Heroes matching a typed query, best first: alias, name start, word start, initials, anywhere."""
+    q = query.strip().lower()
+    if not q:
+        return []
+    ranked = []
+    for h in heroes:
+        name = h["name"].lower()
+        words = [w for w in name.replace("-", " ").replace("(", " ").replace(")", " ").split() if w]
+        initials = "".join(w[0] for w in words if w not in ("the",))
+        if ALIASES.get(q) == h["slug"]:
+            rank = 0
+        elif name.startswith(q):
+            rank = 1
+        elif any(w.startswith(q) for w in words):
+            rank = 2
+        elif len(q) >= 2 and initials.startswith(q):
+            rank = 3
+        elif q in name:
+            rank = 4
+        else:
+            continue
+        ranked.append((rank, h["role"] != "duelist", name, h))
+    ranked.sort(key=lambda t: t[:3])
+    return [t[3] for t in ranked]

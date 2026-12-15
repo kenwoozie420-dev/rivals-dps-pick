@@ -8,7 +8,7 @@ from __future__ import annotations
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
-from PySide6.QtCore import QObject, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QObject, QSize, Qt, Signal
 from PySide6.QtGui import (QColor, QFont, QIcon, QImage, QKeySequence, QLinearGradient, QPainter, QPainterPath,
                            QPen, QPixmap, QShortcut)
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
@@ -285,21 +285,40 @@ class Window(QMainWindow):
         gl = QVBoxLayout(grid_card)
         gl.setContentsMargins(14, 12, 14, 12)
         bar = QHBoxLayout()
-        self.hint = QLabel(objectName="muted")
-        bar.addWidget(self.hint)
-        bar.addStretch()
+        self.hint = QLabel(objectName="muted", wordWrap=True)
+        bar.addWidget(self.hint, 1)
         group = QButtonGroup(self)
+        self.filter_chips: list[QPushButton] = []
         for key, label in (("all", "All"), ("vanguard", "Vanguard"), ("duelist", "Duelist"),
                            ("strategist", "Strategist")):
             c = QPushButton(label, objectName="chip", checkable=True, checked=key == "all")
             c.clicked.connect(lambda _=False, k=key: self._set_filter(k))
             group.addButton(c)
             bar.addWidget(c)
-        self.search = QLineEdit(placeholderText="Search hero…")
-        self.search.setFixedWidth(170)
-        self.search.textChanged.connect(lambda _t: self._layout_grid())
-        bar.addWidget(self.search)
+            self.filter_chips.append(c)
         gl.addLayout(bar)
+        qb = QHBoxLayout()
+        self.search = QLineEdit(placeholderText="Type a hero, Enter to add  ·  1–6 = enemy slot, Ctrl+1–5 = your slot, "
+                                                "Esc = back to game")
+        self.search.textChanged.connect(lambda _t: self._on_search())
+        self.search.installEventFilter(self)
+        qb.addWidget(self.search, 1)
+        self.compact = QCheckBox("Compact")
+        self.compact.setToolTip("Hide the portrait grid: only slots, typing and picks")
+        self.compact.setChecked(self.settings.data.get("compact", False))
+        self.compact.toggled.connect(self._set_compact)
+        qb.addWidget(self.compact)
+        gl.addLayout(qb)
+        self.match_box = QWidget()
+        mb = QHBoxLayout(self.match_box)
+        mb.setContentsMargins(0, 2, 0, 2)
+        mb.setSpacing(4)
+        self.match_row = QHBoxLayout()
+        self.match_row.setSpacing(4)
+        mb.addLayout(self.match_row)
+        mb.addStretch()
+        self.match_box.hide()
+        gl.addWidget(self.match_box)
         self.ban_box = QWidget()
         bb = QHBoxLayout(self.ban_box)
         bb.setContentsMargins(4, 4, 4, 4)
@@ -312,6 +331,8 @@ class Window(QMainWindow):
         bb.addStretch()
         gl.addWidget(self.ban_box)
         scroll = QScrollArea()
+        self.scroll = scroll
+        self.grid_card = grid_card
         scroll.setWidgetResizable(True)
         holder = QWidget()
         self.grid = QGridLayout(holder)
@@ -319,6 +340,17 @@ class Window(QMainWindow):
         self.grid.setAlignment(Qt.AlignTop | Qt.AlignLeft)
         scroll.setWidget(holder)
         gl.addWidget(scroll, 1)
+        self.compact_spacer = QLabel(
+            "<div style='color:#8a8f98;line-height:160%'><b style='color:#e6e8eb'>Keyboard</b><br>"
+            "<b>1–6</b> select an enemy slot, then type the new hero + <b>Enter</b><br>"
+            "<b>Ctrl+1–5</b> same for your team<br>"
+            "Type a hero + <b>Enter</b> adds it to the current step<br>"
+            "<b>Esc</b> clears, then hides the window (back to game)<br>"
+            "<b>F12</b> shows / hides the window<br>"
+            "Short names work: <i>sl</i> Star-Lord, <i>ws</i> Winter Soldier, <i>cnd</i> Cloak & Dagger</div>")
+        self.compact_spacer.setAlignment(Qt.AlignTop | Qt.AlignLeft)
+        self.compact_spacer.setWordWrap(True)
+        gl.addWidget(self.compact_spacer, 1)
         body.addWidget(grid_card, 1)
 
         self.hero_buttons: dict[str, HeroButton] = {}
@@ -396,6 +428,7 @@ class Window(QMainWindow):
         foot.setStyleSheet("font-size: 11px;")
         outer.addWidget(foot)
         self._layout_grid()
+        self._set_compact(self.compact.isChecked(), save=False)
 
     def _layout_grid(self):
         while self.grid.count():
@@ -439,6 +472,94 @@ class Window(QMainWindow):
         if show:
             self.show()
 
+    # ---------- keyboard ----------
+    def _on_search(self):
+        self._layout_grid()
+        self._draw_matches()
+
+    def _draw_matches(self):
+        while self.match_row.count():
+            w = self.match_row.takeAt(0).widget()
+            if w:
+                w.deleteLater()
+        found = engine.match_heroes(self.heroes, self.search.text())[:6]
+        self.match_box.setVisible(bool(found))
+        for i, h in enumerate(found):
+            b = QToolButton()
+            b.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+            b.setIconSize(QSize(34, 34))
+            b.setIcon(QIcon(self.pix(h["slug"], 34)))
+            b.setText(h["name"] + ("  ⏎" if i == 0 else ""))
+            b.setStyleSheet("QToolButton{background:%s;border:none;border-radius:8px;padding:2px 8px 2px 2px;}"
+                            % ("#2b313c" if i == 0 else "transparent"))
+            b.setCursor(Qt.PointingHandCursor)
+            b.clicked.connect(lambda _=False, s=h["slug"]: self._pick_typed(s))
+            self.match_row.addWidget(b)
+
+    def _pick_typed(self, slug: str):
+        self.search.clear()
+        self.toggle(slug)
+        self.search.setFocus()
+
+    def eventFilter(self, obj, event):
+        if obj is self.search and event.type() == QEvent.KeyPress and self.handle_key(event.key(), event.modifiers()):
+            return True
+        return super().eventFilter(obj, event)
+
+    def keyPressEvent(self, e):
+        if not self.handle_key(e.key(), e.modifiers()):
+            if e.text() and e.text().isprintable():
+                self.search.setFocus()
+                self.search.insert(e.text())
+                return
+            super().keyPressEvent(e)
+
+    def handle_key(self, key: int, mods) -> bool:
+        """Shortcuts: digits pick a slot for a swap, Enter adds the top match, Esc backs out."""
+        if Qt.Key_1 <= key <= Qt.Key_6:
+            n = key - Qt.Key_1
+            team = "ally" if mods & Qt.ControlModifier else "enemy"
+            if team == "ally" and n > 4:
+                return True
+            if n < len(self.picks[team]):
+                self.selected = (team, n)
+            else:
+                self.selected = None
+                self.step = team
+            self.redraw()
+            self.search.setFocus()
+            return True
+        if key in (Qt.Key_Return, Qt.Key_Enter):
+            found = engine.match_heroes(self.heroes, self.search.text())
+            if found:
+                self._pick_typed(found[0]["slug"])
+            return True
+        if key == Qt.Key_Escape:
+            if self.search.text():
+                self.search.clear()
+            elif self.selected:
+                self.selected = None
+                self.redraw()
+            else:
+                self.hide()
+            return True
+        return False
+
+    def _set_compact(self, on: bool, save: bool = True):
+        if save:
+            self.settings.data["compact"] = on
+            self.settings.save()
+        self.scroll.setVisible(not on)
+        self.compact_spacer.setVisible(on)
+        for c in self.filter_chips:
+            c.setVisible(not on)
+        if on:
+            self.grid_card.setMaximumWidth(460)
+            self.resize(940, 640)
+        else:
+            self.grid_card.setMaximumWidth(16777215)
+            self.resize(1340, 840)
+
     def toggle_visible(self):
         """F12: hide if showing, otherwise bring the window up on top of the game."""
         if self.isVisible() and not self.isMinimized():
@@ -447,6 +568,7 @@ class Window(QMainWindow):
             self.showNormal()
             self.raise_()
             self.activateWindow()
+            self.search.setFocus()
 
     def set_step(self, key: str):
         self.step = key
@@ -541,7 +663,7 @@ class Window(QMainWindow):
                           " · click again to remove · right-click ★ your heroes")
         if self.selected:
             k, i = self.selected
-            self.hint.setText(f"<span style='color:#ffd23f;font-weight:600'>Swap:</span> click the hero replacing "
+            self.hint.setText(f"<span style='color:#ffd23f;font-weight:600'>Swap:</span> click or type the hero replacing "
                               f"{self.by_slug[self.picks[k][i]]['name']}  ·  click the slot again to cancel")
         self._draw_ban_suggestions()
         for slug, hb in self.hero_buttons.items():
@@ -619,8 +741,7 @@ class Window(QMainWindow):
         need = needs[0] if needs else None
         if need and self.suggest_role not in needs:
             options = " or ".join(engine.ROLE_TAB[r] for r in needs)
-            self.role_hint.setText(f"Your team is {engine.role_shape(allies)}  →  you should go {options}"
-                                   f"  (click for {engine.ROLE_TAB[need]})")
+            self.role_hint.setText(f"Your team is {engine.role_shape(allies)}  →  go {options}")
             self.role_hint.setProperty("role", need)
             self.role_hint.show()
         else:
