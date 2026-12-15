@@ -173,9 +173,13 @@ class Matcher:
 
 
 VARIANTS = ("lord", "champion")
-FILE_ALIASES = {"gorrthegodbutcher": "gorr", "cloakanddagger": "cloak-dagger", "hulk": "bruce-banner",
-                "deadpool": "dpspool"}
-SUFFIX_RE = re.compile(r"[ _-]?(avatar|icon|portrait)$", re.I)
+FILE_ALIASES = {"gorrthegodbutcher": "gorr", "cloakanddagger": "cloak-dagger", "cloakdagger": "cloak-dagger",
+                "cloak": "cloak-dagger", "dagger": "cloak-dagger", "hulk": "bruce-banner",
+                "herohulk": "bruce-banner", "monsterhulk": "bruce-banner", "deadpool": "dpspool"}
+SUFFIX_RE = re.compile(r"[ _-]?(deluxe[ _-]?avatar|avatar|icon|portrait)$", re.I)
+# Lord art (the bigger "Deluxe Avatar" pictures) is framed wider than the scoreboard square. Until a
+# scoreboard screenshot of a Lord player pins the exact crop, several likely face crops are kept.
+LORD_CROPS = [(0.025, 0.025, 0.95), (0.125, 0.04, 0.75), (0.2, 0.08, 0.6)]
 AVATAR_CROP = (0.025, 0.025, 0.95)  # transparent in-game avatars: the scoreboard shows ~95 % of them
 IMAGE_EXT = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp")
 
@@ -210,13 +214,13 @@ def hero_from_filename(stem: str, heroes: list[dict]) -> tuple[str | None, str]:
     return None, "normal"
 
 
-def _prepare(img: QImage) -> QImage:
+def _prepare(img: QImage, crop_box: tuple[float, float, float] = AVATAR_CROP) -> QImage:
     """Transparent avatar files: put them on the scoreboard's dark blue and trim to what the
     scoreboard shows. Plain screenshots crops are used as they are."""
     if not img.hasAlphaChannel():
         return img
     from PySide6.QtGui import QPainter, QColor
-    x, y, size = AVATAR_CROP
+    x, y, size = crop_box
     W, H = img.width(), img.height()
     out = QImage(round(size * W), round(size * H), QImage.Format_RGB32)
     out.fill(QColor("#1e2840"))
@@ -237,7 +241,7 @@ def load_icon_folder(folder: Path, heroes: list[dict]) -> tuple[list[tuple[str, 
     for f in sorted(folder.rglob("*")):
         if f.suffix.lower() not in IMAGE_EXT:
             continue
-        slug, _variant = hero_from_filename(f.stem, heroes)
+        slug, variant = hero_from_filename(f.stem, heroes)
         if not slug:
             bad.append(f.name)
             continue
@@ -248,7 +252,8 @@ def load_icon_folder(folder: Path, heroes: list[dict]) -> tuple[list[tuple[str, 
             if img.isNull():
                 break
             if frames % 3 == 0:  # a few frames of an animation are plenty
-                refs.append((slug, signature(_prepare(img))))
+                boxes = LORD_CROPS if variant == "lord" and img.hasAlphaChannel() else [AVATAR_CROP]
+                refs += [(slug, signature(_prepare(img, b))) for b in boxes]
             frames += 1
             if not reader.supportsAnimation() or not reader.canRead():
                 break
@@ -434,6 +439,8 @@ def save_capture(folder: Path, img: QImage, keep: int = 5) -> Path:
 ICONS_PAGE = "https://rivalskins.com/assets/lord-icons/"
 AVATAR_RE = re.compile(r"https://rivalskins\.com/wp-content/uploads/marvel-assets/ui/heroes/avatar/"
                        r"([a-z0-9-]+)_avatar\.png")
+LORD_RE = re.compile(r"https://rivalskins\.com/wp-content/uploads/marvel-assets/assets/lord-icons/"
+                     r"([A-Za-z0-9%&#;. -]+?)(?:%20| )Deluxe(?:%20| )Avatar\.png")
 
 
 def download_avatars(folder: Path, get: Callable[[str], bytes] | None = None) -> tuple[int, int]:
@@ -451,9 +458,15 @@ def download_avatars(folder: Path, get: Callable[[str], bytes] | None = None) ->
     page = get(ICONS_PAGE).decode("utf-8", errors="replace")
     folder.mkdir(parents=True, exist_ok=True)
     new = have = 0
-    urls = sorted({m.group(0): m.group(1) for m in AVATAR_RE.finditer(page)}.items(), key=lambda kv: kv[1])
+    import html as _html
+    from urllib.parse import unquote
+    found = {m.group(0): f"{m.group(1)}_avatar" for m in AVATAR_RE.finditer(page)}
+    for m in LORD_RE.finditer(page):
+        name = unquote(_html.unescape(m.group(1))).replace("&", "and").replace("/", " ").strip()
+        found[_html.unescape(m.group(0))] = f"{name}-Lord"
+    urls = sorted(found.items(), key=lambda kv: kv[1])
     for url, name in urls:
-        target = folder / f"{name}_avatar.png"
+        target = folder / f"{name}.png"
         if target.exists():
             have += 1
             continue
