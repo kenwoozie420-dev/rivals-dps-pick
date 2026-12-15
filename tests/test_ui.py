@@ -347,3 +347,33 @@ def test_tab_setting_toggles_watcher(window):
     assert "Ready" in w.settings_panel.tab_status.text()
     w.settings_panel.tab_check.setChecked(False)
     assert w.settings.data["tab_read"] is False
+
+
+def test_every_tab_read_updates_rows_and_keeps_unknown(window):
+    from rivals_pick.scoreboard import HIDDEN, Reading, Slot
+    w = window
+
+    def reading(ally, enemy, me_row=1):
+        slots = [Slot("ally", i, None, [], s) for i, s in enumerate(ally)]
+        slots += [Slot("enemy", i, None, [], s) for i, s in enumerate(enemy)]
+        return Reading(None, [], [], slots, me_row)
+
+    # enemies not revealed yet: "?" stays empty
+    w.apply_reading(reading(["thor", "hela", "magik", "mantis", "luna-snow", "groot"], [HIDDEN] * 6))
+    assert w.played == "hela" and w.picks["ally"] == ["thor", "magik", "mantis", "luna-snow", "groot"]
+    assert w.picks["enemy"] == []
+    # revealed; one portrait unknown
+    w.apply_reading(reading(["thor", "hela", "magik", "mantis", "luna-snow", "groot"],
+                            ["venom", "psylocke", None, "storm", "loki", "rocket-raccoon"]))
+    assert w.picks["enemy"] == ["venom", "psylocke", "storm", "loki", "rocket-raccoon"]
+    # next Tab: the unknown one is recognised now, and an enemy swapped
+    w.apply_reading(reading(["thor", "hela", "magik", "mantis", "luna-snow", "groot"],
+                            ["venom", "iron-man", "spider-man", "storm", None, "rocket-raccoon"]))
+    assert w.picks["enemy"] == ["venom", "iron-man", "spider-man", "storm", "loki", "rocket-raccoon"]
+    assert any(t == "Enemy: Psylocke → Iron Man" for _, t in w.changes)
+    # teammate swap
+    w.apply_reading(reading(["thor", "hela", "magik", "mantis", "luna-snow", "bruce-banner"], [None] * 6))
+    assert "bruce-banner" in w.picks["ally"] and "groot" not in w.picks["ally"]
+    assert w.picks["enemy"][1] == "iron-man"
+    w.new_match()
+    assert w.tab_rows["enemy"] == [None] * 6

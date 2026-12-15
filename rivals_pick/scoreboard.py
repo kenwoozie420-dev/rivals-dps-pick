@@ -297,9 +297,12 @@ class Reading:
     allies: list[str]       # your teammates, without you
     enemies: list[str]      # enemy heroes that are shown (never guesses the "?" ones)
     slots: list[Slot]
+    me_row: int | None = None
 
     @property
     def found(self) -> int:
+        if self.slots:
+            return sum(1 for s in self.slots if s.slug not in (None, HIDDEN))
         return len(self.allies) + len(self.enemies) + (1 if self.me else 0)
 
     @property
@@ -332,7 +335,7 @@ def read(img: QImage, layout: Layout, matcher: Matcher) -> Reading:
                 me = slug
             else:
                 teams[side].append(slug)
-    return Reading(me, teams["ally"], teams["enemy"], slots)
+    return Reading(me, teams["ally"], teams["enemy"], slots, me_row)
 
 
 def grab_screen() -> QImage:

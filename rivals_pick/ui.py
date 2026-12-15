@@ -312,6 +312,7 @@ class Window(QMainWindow):
         self.tab_watcher = scoreboard.TabWatcher(self.on_scoreboard, self)
         self._matcher: scoreboard.Matcher | None = None
         self.settings_panel = SettingsPanel(self, self.centralWidget())
+        self.tab_rows = {"ally": [None] * 6, "enemy": [None] * 6}
         self.bus.icons_ready.connect(self.settings_panel.icons_downloaded)
         self.set_tab_read(self.settings.data.get("tab_read", False), save=False)
         QShortcut(QKeySequence("Ctrl+R"), self, activated=self.new_match)
@@ -810,6 +811,7 @@ class Window(QMainWindow):
             self._set_suggest_role(role)
 
     def new_match(self):
+        self.tab_rows = {"ally": [None] * 6, "enemy": [None] * 6}
         for v in self.picks.values():
             v.clear()
         self.step = "ban"
@@ -1038,6 +1040,7 @@ class Window(QMainWindow):
 
     last_reading = None
     last_capture = None
+    tab_rows: dict = {}
 
     def scoreboard_layout(self) -> scoreboard.Layout | None:
         return (scoreboard.Layout.load(self.dir / "scoreboard_layout.json")
@@ -1100,7 +1103,13 @@ class Window(QMainWindow):
         return n
 
     def apply_reading(self, r: "scoreboard.Reading"):
-        if r.found == 0:
+        """Update both teams from one Tab read, row by row.
+
+        A recognised portrait replaces what that row had (a swap shows up in Recent changes and gets
+        NEW in Best picks). A "?" row is emptied. A portrait the app doesn't know yet keeps the hero that
+        row had before, so a half-taught read never wipes heroes you already have.
+        """
+        if r.found == 0 and not r.hidden:
             if r.unknown:
                 self.hint.setText(f"Tab: {r.unknown} portraits not learned yet. Teach them once in "
                                   "⚙ → Tab scoreboard.")
@@ -1108,10 +1117,29 @@ class Window(QMainWindow):
                 self.hint.setText("Couldn't read the Tab scoreboard. Try holding Tab a bit longer.")
             return
         bans = set(self.picks["ban"])
-        for key, new in (("ally", r.allies[:STEP["ally"][2]]), ("enemy", r.enemies[:STEP["enemy"][2]])):
-            new = [x for x in new if x not in bans]
-            if not new:
-                continue
+        name = lambda slug: self.by_slug[slug]["name"]
+        if r.slots:
+            for slot in r.slots:
+                rows = self.tab_rows[slot.side]
+                old = rows[slot.index]
+                if slot.slug == scoreboard.HIDDEN:
+                    rows[slot.index] = None
+                elif slot.slug and slot.slug not in bans:
+                    rows[slot.index] = slot.slug
+                    if old and old != slot.slug and not (slot.side == "ally" and slot.index == r.me_row):
+                        self._note(slot.side, f"{name(old)} → {name(slot.slug)}")
+            new_teams = {
+                "ally": [s for i, s in enumerate(self.tab_rows["ally"]) if s and i != r.me_row],
+                "enemy": [s for s in self.tab_rows["enemy"] if s],
+            }
+            if r.me_row is not None and self.tab_rows["ally"][r.me_row]:
+                self.played = self.tab_rows["ally"][r.me_row]
+        else:  # a reading without slot details (tests, older callers)
+            new_teams = {"ally": [x for x in r.allies if x not in bans], "enemy": [x for x in r.enemies if x not in bans]}
+            if r.me:
+                self.played = r.me
+        for key in ("ally", "enemy"):
+            new = new_teams[key][:STEP[key][2]]
             old = self.picks[key]
             gone = [x for x in old if x not in new]
             for slug in new:
@@ -1120,21 +1148,20 @@ class Window(QMainWindow):
                 same = [g for g in gone if self.by_slug[g]["role"] == self.by_slug[slug]["role"]]
                 if same:
                     gone.remove(same[0])
-                    self._note(key, f"{self.by_slug[same[0]]['name']} → {self.by_slug[slug]['name']}")
-                else:
-                    self._note(key, f"+ {self.by_slug[slug]['name']}")
+                    if not r.slots:
+                        self._note(key, f"{name(same[0])} → {name(slug)}")
+                elif not r.slots or not any(c[1].endswith(name(slug)) for c in self.changes[-3:]):
+                    self._note(key, f"+ {name(slug)}")
             self.picks[key] = list(new)
-        if r.me:
-            self.played = r.me
         self.selected = None
         self.step = "enemy"
-        msg = f"Read from Tab: {len(r.allies) + bool(r.me)} + {len(r.enemies)} heroes"
+        msg = f"Tab {time.strftime('%H:%M:%S')}: {len(self.picks['ally']) + bool(self.played)} + {len(self.picks['enemy'])} heroes"
         if r.hidden:
             msg += f"  ·  {r.hidden} enemy not shown yet"
         if r.unknown:
             msg += f"  ·  {r.unknown} to teach in ⚙ → Tab scoreboard"
-        self.hint.setText(msg)
         self.redraw()
+        self.hint.setText(msg)  # after redraw, which rewrites the hint
 
     def show_stats(self):
         self.open_settings("My stats")
