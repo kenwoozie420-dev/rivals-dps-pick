@@ -38,7 +38,8 @@ jobs:
         shell: bash
         run: |
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest dist/RivalsDPSPick.exe --target "$GITHUB_SHA" \
+          echo "${GITHUB_SHA}" > dist/version.txt
+          gh release create latest dist/RivalsDPSPick.exe dist/version.txt --target "$GITHUB_SHA" \
             --title "Latest build" --notes "Built from ${GITHUB_SHA::7}. Download RivalsDPSPick.exe below."
       - name: Publish version release
         if: startsWith(github.ref, 'refs/tags/v')

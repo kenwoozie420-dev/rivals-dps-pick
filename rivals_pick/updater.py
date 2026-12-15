@@ -20,6 +20,10 @@ from pathlib import Path
 REPO = "kenwoozie420-dev/rivals-dps-pick"
 RELEASE_API = f"https://api.github.com/repos/{REPO}/releases/tags/latest"
 ASSET = "RivalsDPSPick.exe"
+# Plain release downloads aren't subject to the GitHub API's 60-requests-an-hour limit.
+DOWNLOAD_BASE = f"https://github.com/{REPO}/releases/download/latest"
+VERSION_URL = f"{DOWNLOAD_BASE}/version.txt"
+EXE_URL = f"{DOWNLOAD_BASE}/{ASSET}"
 USER_AGENT = "RivalsDPSPick-updater"
 
 try:
@@ -42,12 +46,30 @@ def _get_json(url: str, timeout: float = 15) -> dict:
         return json.loads(resp.read())
 
 
-def check(current: str = BUILD_SHA, get_json=_get_json) -> UpdateInfo:
+def _get_text(url: str, timeout: float = 15) -> str:
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.read(200).decode("ascii", errors="replace").strip()
+
+
+def check(current: str = BUILD_SHA, get_json=_get_json, get_text=_get_text) -> UpdateInfo:
+    """Compare the build commit with the latest release. Uses the small version.txt file in
+    the release first; falls back to the GitHub API if that file isn't there."""
+    try:
+        sha = get_text(VERSION_URL)[:7]
+        if len(sha) == 7 and all(c in "0123456789abcdef" for c in sha):
+            if current != "dev" and sha == current[:7]:
+                return UpdateInfo(False, f"You're up to date ({sha})", EXE_URL, sha)
+            return UpdateInfo(True, f"New version available ({sha})", EXE_URL, sha)
+    except Exception:
+        pass
     try:
         rel = get_json(RELEASE_API)
     except urllib.error.HTTPError as e:
         if e.code == 404:
             return UpdateInfo(False, "Can't see the release: the GitHub repo is private (see README › Updates)")
+        if e.code in (403, 429):
+            return UpdateInfo(False, "GitHub is limiting update checks right now; try again in an hour")
         return UpdateInfo(False, f"Update check failed (HTTP {e.code})")
     except Exception as e:
         return UpdateInfo(False, f"Update check failed ({type(e).__name__})")

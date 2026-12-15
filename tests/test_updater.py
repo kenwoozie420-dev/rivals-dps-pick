@@ -7,19 +7,22 @@ REL = {"target_commitish": "abc1234def", "assets": [
     {"name": "RivalsDPSPick.exe", "browser_download_url": "https://example/RivalsDPSPick.exe"}]}
 
 
+NO_TXT = lambda url: (_ for _ in ()).throw(OSError("no version.txt"))
+
+
 def test_update_available_when_sha_differs():
-    info = updater.check("0000000", get_json=lambda url: REL)
+    info = updater.check("0000000", get_json=lambda url: REL, get_text=NO_TXT)
     assert info.available and info.url.endswith(".exe") and info.sha == "abc1234"
 
 
 def test_up_to_date_when_sha_matches():
-    assert not updater.check("abc1234", get_json=lambda url: REL).available
+    assert not updater.check("abc1234", get_json=lambda url: REL, get_text=NO_TXT).available
 
 
 def test_private_repo_gives_clear_message():
     def boom(url):
         raise urllib.error.HTTPError(url, 404, "Not Found", {}, io.BytesIO())
-    info = updater.check("abc1234", get_json=boom)
+    info = updater.check("abc1234", get_json=boom, get_text=NO_TXT)
     assert not info.available and "private" in info.message
 
 
@@ -61,3 +64,18 @@ def test_swap_script_runs_on_windows(tmp_path):
         time.sleep(0.2)
     assert marker.exists(), (tmp_path / "u.log").read_text()
     assert not new.exists() and "started" in target.read_text()
+
+
+def test_version_file_used_first_without_api():
+    def no_api(url):
+        raise AssertionError("API should not be called")
+    info = updater.check("0000000", get_json=no_api, get_text=lambda url: "abc1234def\n")
+    assert info.available and info.url == updater.EXE_URL and info.sha == "abc1234"
+    assert not updater.check("abc1234", get_json=no_api, get_text=lambda url: "abc1234").available
+
+
+def test_rate_limit_message():
+    def limited(url):
+        raise urllib.error.HTTPError(url, 403, "rate limited", {}, io.BytesIO())
+    info = updater.check("abc1234", get_json=limited, get_text=NO_TXT)
+    assert "limiting" in info.message
