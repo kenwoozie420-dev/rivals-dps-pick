@@ -1,191 +1,510 @@
-"""Tkinter desktop window: click enemy heroes and bans, get DPS suggestions.
+"""Desktop window (PySide6): Ban -> Your team -> Enemy team, then pick suggestions.
 
 Everything is entered by hand. The app never reads the game's memory,
 network traffic or screen, so it can't trip anti-cheat.
 """
 from __future__ import annotations
 
-import threading
-import tkinter as tk
-from tkinter import ttk
+import sys
+from concurrent.futures import ThreadPoolExecutor
 
-from . import data_store, engine, scraper
+from PySide6.QtCore import QObject, QSize, Qt, Signal
+from PySide6.QtGui import (QColor, QFont, QIcon, QImage, QKeySequence, QLinearGradient, QPainter, QPainterPath,
+                           QPen, QPixmap, QShortcut)
+from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
+                               QLineEdit, QMainWindow, QPushButton, QScrollArea, QSlider, QToolButton, QVBoxLayout,
+                               QWidget)
 
-ROLES = [("vanguard", "Vanguards"), ("duelist", "Duelists"), ("strategist", "Strategists")]
-MODES = {"enemy": ("Enemy team", "#c0392b", 6), "ban": ("Banned", "#555555", 8), "ally": ("My team", "#2471a3", 5)}
-GRID_COLS = 5
+from . import __version__, data_store, engine, portraits, scraper
+
+STEPS = [  # key, title, color, max heroes
+    ("ban", "Bans", "#ff4d5e", 8),
+    ("ally", "Your team", "#3d8bfd", 5),
+    ("enemy", "Enemy team", "#ff9f1c", 6),
+]
+STEP = {k: (t, c, n) for k, t, c, n in STEPS}
+ROLE_COLORS = {"vanguard": "#4c7dff", "duelist": "#ff5c6c", "strategist": "#2ecc9a"}
+ROLE_TITLES = {"vanguard": "Vanguard", "duelist": "Duelist", "strategist": "Strategist"}
+TIER_COLORS = {"S+": "#ff9f1c", "S": "#ffd23f", "A": "#7bd389", "B": "#4cc9f0", "C": "#a0a4ab", "D": "#6c7078"}
+TILE = 64
+GRID_COLS = 8
+
+QSS = """
+* { font-family: 'Segoe UI', 'Inter', sans-serif; color: #e6e8eb; }
+QMainWindow, #root { background: #0f1115; }
+#card { background: #171a21; border: 1px solid #23272f; border-radius: 12px; }
+#title { font-size: 20px; font-weight: 700; }
+#muted { color: #8a8f98; }
+#pill { background: #1f232b; border-radius: 10px; padding: 4px 10px; color: #a9aeb6; }
+QLineEdit { background: #1f232b; border: 1px solid #2a2f38; border-radius: 8px; padding: 6px 10px; }
+QPushButton { background: #232832; border: 1px solid #2d333d; border-radius: 8px; padding: 6px 12px; }
+QPushButton:hover { background: #2b313c; }
+QPushButton#chip { border-radius: 14px; padding: 4px 12px; }
+QPushButton#chip:checked { background: #e6e8eb; color: #0f1115; border-color: #e6e8eb; }
+QPushButton#step { text-align: left; padding: 10px 14px; border-radius: 10px; font-size: 14px; }
+QToolButton#hero { background: transparent; border: none; border-radius: 10px; padding: 4px; font-size: 11px; }
+QToolButton#hero:hover { background: #1f232b; }
+QCheckBox::indicator { width: 16px; height: 16px; }
+QSlider::groove:horizontal { height: 4px; background: #2a2f38; border-radius: 2px; }
+QSlider::handle:horizontal { background: #e6e8eb; width: 14px; margin: -6px 0; border-radius: 7px; }
+QScrollArea, QScrollArea > QWidget > QWidget { border: none; background: transparent; }
+QScrollBar:vertical { background: transparent; width: 8px; }
+QScrollBar::handle:vertical { background: #2a2f38; border-radius: 4px; }
+QScrollBar::add-line, QScrollBar::sub-line { height: 0; }
+QToolTip { background: #232832; color: #e6e8eb; border: 1px solid #2d333d; }
+"""
 
 
-class App:
-    def __init__(self, root: tk.Tk):
-        self.root = root
-        root.title("Rivals DPS Pick")
-        root.geometry("1250x720")
-        root.minsize(1000, 600)
+def initials_tile(hero: dict, size: int) -> QPixmap:
+    """Fallback tile when no portrait is available: role color + initials."""
+    pm = QPixmap(size, size)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing)
+    base = QColor(ROLE_COLORS[hero["role"]])
+    g = QLinearGradient(0, 0, size, size)
+    g.setColorAt(0, base.darker(130))
+    g.setColorAt(1, base.darker(260))
+    path = QPainterPath()
+    path.addRoundedRect(0, 0, size, size, size * 0.18, size * 0.18)
+    p.fillPath(path, g)
+    words = [w for w in hero["name"].replace("(", "").replace(")", "").split() if w[0].isalpha()]
+    text = "".join(w[0] for w in words[:2]).upper() if len(words) > 1 else words[0][:2].capitalize()
+    f = QFont()
+    f.setBold(True)
+    f.setPixelSize(int(size * 0.36))
+    p.setFont(f)
+    p.setPen(QColor("#ffffff"))
+    p.drawText(pm.rect(), Qt.AlignCenter, text)
+    p.end()
+    return pm
+
+
+def rounded(img: QPixmap, size: int) -> QPixmap:
+    src = img.scaled(size, size, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+    pm = QPixmap(size, size)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing)
+    path = QPainterPath()
+    path.addRoundedRect(0, 0, size, size, size * 0.18, size * 0.18)
+    p.setClipPath(path)
+    p.drawPixmap((size - src.width()) // 2, (size - src.height()) // 2, src)
+    p.end()
+    return pm
+
+
+def decorate(base: QPixmap, state: str | None) -> QPixmap:
+    """Overlay the selection state: colored ring for picks, dimmed + cross for bans."""
+    if not state:
+        return base
+    size = base.width()
+    pm = QPixmap(base)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing)
+    if state == "ban":
+        path = QPainterPath()
+        path.addRoundedRect(0, 0, size, size, size * 0.18, size * 0.18)
+        p.fillPath(path, QColor(15, 17, 21, 175))
+        p.setPen(QPen(QColor(STEP["ban"][1]), max(3, size // 16), Qt.SolidLine, Qt.RoundCap))
+        m = size * 0.28
+        p.drawLine(int(m), int(m), int(size - m), int(size - m))
+        p.drawLine(int(size - m), int(m), int(m), int(size - m))
+    else:
+        p.setPen(QPen(QColor(STEP[state][1]), 4))
+        p.drawRoundedRect(2, 2, size - 4, size - 4, size * 0.18, size * 0.18)
+    p.end()
+    return pm
+
+
+class Bus(QObject):
+    portrait_ready = Signal(str, str)  # slug, path
+    meta_ready = Signal(dict, str)
+
+
+class HeroButton(QToolButton):
+    def __init__(self, hero: dict):
+        super().__init__()
+        self.hero = hero
+        self.setObjectName("hero")
+        self.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
+        self.setIconSize(QSize(TILE, TILE))
+        self.setFixedSize(TILE + 26, TILE + 34)
+        self.setCursor(Qt.PointingHandCursor)
+        name = hero["name"].replace(" (Vanguard)", " (T)").replace(" (Duelist)", " (D)").replace(" (Strategist)", " (S)")
+        self.setText(name if len(name) <= 13 else name[:12] + "…")
+        self.setToolTip(f"{hero['name']} · {ROLE_TITLES[hero['role']]}")
+
+
+class Window(QMainWindow):
+    def __init__(self, fetch_portraits: bool = True):
+        super().__init__()
+        self.setWindowTitle(f"Rivals DPS Pick {__version__}")
+        self.resize(1340, 840)
         self.dir = data_store.user_dir()
-        self.heroes = data_store.load_heroes(self.dir)
+        self.pdir = portraits.portrait_dir(self.dir)
+        self.heroes = sorted(data_store.load_heroes(self.dir), key=lambda h: h["name"])
         self.by_slug = {h["slug"]: h for h in self.heroes}
         self.snapshot = data_store.load_snapshot()
         self.meta = self.snapshot
-        self.picks: dict[str, list[str]] = {m: [] for m in MODES}
-        self.mode = tk.StringVar(value="enemy")
-        self.filter = tk.StringVar()
-        self.on_top = tk.BooleanVar(value=False)
-        self.weight = tk.DoubleVar(value=1.5)
-        self.role = tk.StringVar(value="duelist")
-        self.status = tk.StringVar(value="Loading meta...")
-        self.buttons: dict[str, tk.Button] = {}
+        self.picks: dict[str, list[str]] = {k: [] for k, *_ in STEPS}
+        self.step = "ban"
+        self.role_filter = "all"
+        self.suggest_role = "duelist"
+        self.images: dict[str, QPixmap] = {}
+        self.bus = Bus()
+        self.bus.portrait_ready.connect(self._portrait_ready)
+        self.bus.meta_ready.connect(self._meta_ready)
+        self.pool = ThreadPoolExecutor(max_workers=4)
+        for h in self.heroes:
+            local = portraits.local_portrait(self.pdir, h["slug"])
+            if local:
+                self._load_image(h["slug"], str(local))
         self._build()
+        QShortcut(QKeySequence("Ctrl+R"), self, activated=self.new_match)
         self.refresh_meta(force=False)
-        self.update_results()
+        if fetch_portraits:
+            self._fetch_missing_portraits()
+        self.redraw()
+
+    # ---------- images ----------
+    def _load_image(self, slug: str, path: str) -> bool:
+        img = QImage(path)
+        if img.isNull():
+            return False
+        self.images[slug] = QPixmap.fromImage(img)
+        return True
+
+    def pix(self, slug: str, size: int) -> QPixmap:
+        if slug in self.images:
+            return rounded(self.images[slug], size)
+        return initials_tile(self.by_slug[slug], size)
+
+    def _fetch_missing_portraits(self):
+        for h in self.heroes:
+            if h["slug"] in self.images:
+                continue
+
+            def job(h=h):
+                try:
+                    path = portraits.download_portrait(self.pdir, h["slug"], h.get("wiki_name", h["name"]))
+                except Exception:
+                    path = None
+                if path:
+                    self.bus.portrait_ready.emit(h["slug"], str(path))
+
+            self.pool.submit(job)
+
+    def _portrait_ready(self, slug: str, path: str):
+        if self._load_image(slug, path):
+            self.redraw()
 
     # ---------- layout ----------
     def _build(self):
-        top = ttk.Frame(self.root, padding=6)
-        top.pack(fill="x")
-        ttk.Label(top, textvariable=self.status).pack(side="left")
-        ttk.Checkbutton(top, text="Always on top", variable=self.on_top,
-                        command=lambda: self.root.attributes("-topmost", self.on_top.get())).pack(side="right")
-        ttk.Button(top, text="Update meta", command=lambda: self.refresh_meta(force=True)).pack(side="right", padx=4)
-        ttk.Button(top, text="New match (Ctrl+R)", command=self.clear).pack(side="right", padx=4)
-        self.root.bind("<Control-r>", lambda _e: self.clear())
+        root = QWidget(objectName="root")
+        self.setCentralWidget(root)
+        outer = QVBoxLayout(root)
+        outer.setContentsMargins(16, 14, 16, 10)
+        outer.setSpacing(12)
 
-        body = ttk.Frame(self.root, padding=6)
-        body.pack(fill="both", expand=True)
-        right = ttk.Frame(body, width=400)
-        right.pack(side="right", fill="y", padx=(8, 0))
-        right.pack_propagate(False)
-        left = ttk.Frame(body)
-        left.pack(side="left", fill="both", expand=True)
+        head = QHBoxLayout()
+        head.addWidget(QLabel("Rivals DPS Pick", objectName="title"))
+        self.status = QLabel("Loading meta…", objectName="pill")
+        head.addWidget(self.status)
+        head.addStretch()
+        top = QCheckBox("Always on top")
+        top.toggled.connect(self._on_top)
+        head.addWidget(top)
+        b = QPushButton("Update meta")
+        b.clicked.connect(lambda: self.refresh_meta(force=True))
+        head.addWidget(b)
+        b = QPushButton("New match  (Ctrl+R)")
+        b.clicked.connect(self.new_match)
+        head.addWidget(b)
+        outer.addLayout(head)
 
-        bar = ttk.Frame(left)
-        bar.pack(fill="x", pady=(0, 4))
-        ttk.Label(bar, text="Clicking adds to:").pack(side="left")
-        for key, (label, _c, _n) in MODES.items():
-            ttk.Radiobutton(bar, text=label, value=key, variable=self.mode).pack(side="left", padx=4)
-        ttk.Label(bar, text="  Search:").pack(side="left")
-        entry = ttk.Entry(bar, textvariable=self.filter, width=14)
-        entry.pack(side="left")
-        self.filter.trace_add("write", lambda *_: self._apply_filter())
+        steps = QHBoxLayout()
+        steps.setSpacing(10)
+        self.step_buttons: dict[str, QPushButton] = {}
+        for key, *_ in STEPS:
+            sb = QPushButton(objectName="step")
+            sb.setCursor(Qt.PointingHandCursor)
+            sb.clicked.connect(lambda _=False, k=key: self.set_step(k))
+            self.step_buttons[key] = sb
+            steps.addWidget(sb, 1)
+        outer.addLayout(steps)
 
-        for role, title in ROLES:
-            box = ttk.LabelFrame(left, text=title, padding=4)
-            box.pack(fill="x", pady=3)
-            members = sorted((h for h in self.heroes if h["role"] == role), key=lambda h: h["name"])
+        body = QHBoxLayout()
+        body.setSpacing(12)
+        outer.addLayout(body, 1)
+
+        grid_card = QFrame(objectName="card")
+        gl = QVBoxLayout(grid_card)
+        gl.setContentsMargins(14, 12, 14, 12)
+        bar = QHBoxLayout()
+        self.hint = QLabel(objectName="muted")
+        bar.addWidget(self.hint)
+        bar.addStretch()
+        group = QButtonGroup(self)
+        for key, label in (("all", "All"), ("vanguard", "Vanguard"), ("duelist", "Duelist"),
+                           ("strategist", "Strategist")):
+            c = QPushButton(label, objectName="chip", checkable=True, checked=key == "all")
+            c.clicked.connect(lambda _=False, k=key: self._set_filter(k))
+            group.addButton(c)
+            bar.addWidget(c)
+        self.search = QLineEdit(placeholderText="Search hero…")
+        self.search.setFixedWidth(170)
+        self.search.textChanged.connect(lambda _t: self._layout_grid())
+        bar.addWidget(self.search)
+        gl.addLayout(bar)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        holder = QWidget()
+        self.grid = QGridLayout(holder)
+        self.grid.setSpacing(4)
+        self.grid.setAlignment(Qt.AlignTop | Qt.AlignLeft)
+        scroll.setWidget(holder)
+        gl.addWidget(scroll, 1)
+        body.addWidget(grid_card, 1)
+
+        self.hero_buttons: dict[str, HeroButton] = {}
+        for h in self.heroes:
+            hb = HeroButton(h)
+            hb.clicked.connect(lambda _=False, s=h["slug"]: self.toggle(s))
+            self.hero_buttons[h["slug"]] = hb
+
+        side = QVBoxLayout()
+        side.setSpacing(12)
+        body.addLayout(side)
+        teams = QFrame(objectName="card")
+        teams.setFixedWidth(440)
+        tl = QVBoxLayout(teams)
+        tl.setContentsMargins(14, 12, 14, 12)
+        tl.setSpacing(6)
+        self.slot_rows: dict[str, QHBoxLayout] = {}
+        for key, title, color, _n in STEPS:
+            tl.addWidget(QLabel(f"<span style='color:{color};font-weight:600'>{title}</span>"))
+            row = QHBoxLayout()
+            row.setSpacing(4)
+            row.setAlignment(Qt.AlignLeft)
+            self.slot_rows[key] = row
+            tl.addLayout(row)
+        side.addWidget(teams)
+
+        res = QFrame(objectName="card")
+        res.setFixedWidth(440)
+        rl = QVBoxLayout(res)
+        rl.setContentsMargins(14, 12, 14, 12)
+        rh = QHBoxLayout()
+        rh.addWidget(QLabel("<span style='font-size:15px;font-weight:700'>Best picks</span>"))
+        rh.addStretch()
+        rg = QButtonGroup(self)
+        for key, label in (("duelist", "DPS"), ("vanguard", "Tank"), ("strategist", "Support")):
+            c = QPushButton(label, objectName="chip", checkable=True, checked=key == "duelist")
+            c.clicked.connect(lambda _=False, k=key: self._set_suggest_role(k))
+            rg.addButton(c)
+            rh.addWidget(c)
+        rl.addLayout(rh)
+        self.comp = QLabel(objectName="muted", wordWrap=True)
+        rl.addWidget(self.comp)
+        sl = QHBoxLayout()
+        sl.addWidget(QLabel("Meta", objectName="muted"))
+        self.slider = QSlider(Qt.Horizontal, minimum=0, maximum=30, value=15)
+        self.slider.valueChanged.connect(lambda _v: self.update_results())
+        sl.addWidget(self.slider)
+        sl.addWidget(QLabel("Counters", objectName="muted"))
+        rl.addLayout(sl)
+        self.results = QVBoxLayout()
+        self.results.setSpacing(8)
+        rl.addLayout(self.results)
+        rl.addStretch()
+        side.addWidget(res, 1)
+
+        foot = QLabel("Manual input only: this app does not read the game.   Meta: rivalsdata.com   ·   Portraits: "
+                      "Marvel Rivals wiki   ·   Not affiliated with NetEase or Marvel.", objectName="muted")
+        foot.setStyleSheet("font-size: 11px;")
+        outer.addWidget(foot)
+        self._layout_grid()
+
+    def _layout_grid(self):
+        while self.grid.count():
+            w = self.grid.takeAt(0).widget()
+            if isinstance(w, HeroButton):
+                w.setParent(None)
+            elif w:
+                w.deleteLater()
+        q = self.search.text().strip().lower()
+        row = 0
+        roles = ["vanguard", "duelist", "strategist"] if self.role_filter == "all" else [self.role_filter]
+        for role in roles:
+            members = [h for h in self.heroes if h["role"] == role and (not q or q in h["name"].lower())]
+            if not members:
+                continue
+            header = QLabel(f"<span style='color:{ROLE_COLORS[role]};font-weight:700;letter-spacing:1px'>"
+                            f"{ROLE_TITLES[role].upper()}</span>")
+            header.setContentsMargins(4, 6 if row else 0, 0, 2)
+            self.grid.addWidget(header, row, 0, 1, GRID_COLS)
+            row += 1
             for i, h in enumerate(members):
-                b = tk.Button(box, text=h["name"], width=15, relief="groove",
-                              command=lambda s=h["slug"]: self.toggle(s))
-                b.grid(row=i // GRID_COLS, column=i % GRID_COLS, padx=1, pady=1, sticky="ew")
-                self.buttons[h["slug"]] = b
-        self.default_bg = next(iter(self.buttons.values())).cget("bg")
+                hb = self.hero_buttons[h["slug"]]
+                self.grid.addWidget(hb, row + i // GRID_COLS, i % GRID_COLS)
+                hb.show()
+            row += (len(members) + GRID_COLS - 1) // GRID_COLS
 
-        self.lists: dict[str, ttk.Label] = {}
-        for key, (label, color, _n) in MODES.items():
-            f = ttk.LabelFrame(right, text=label, padding=4)
-            f.pack(fill="x", pady=2)
-            lab = tk.Label(f, text="-", fg=color, justify="left", anchor="w", wraplength=380)
-            lab.pack(fill="x")
-            self.lists[key] = lab
+    # ---------- state ----------
+    def _set_filter(self, key: str):
+        self.role_filter = key
+        self._layout_grid()
 
-        res = ttk.LabelFrame(right, text="Suggestions", padding=4)
-        res.pack(fill="both", expand=True, pady=4)
-        rb = ttk.Frame(res)
-        rb.pack(fill="x")
-        for value, text in (("duelist", "DPS"), ("vanguard", "Tank"), ("strategist", "Support")):
-            ttk.Radiobutton(rb, text=text, value=value, variable=self.role,
-                            command=self.update_results).pack(side="left")
-        wf = ttk.Frame(res)
-        wf.pack(fill="x", pady=2)
-        ttk.Label(wf, text="Meta").pack(side="left")
-        ttk.Scale(wf, from_=0.0, to=3.0, variable=self.weight,
-                  command=lambda _v: self.update_results()).pack(side="left", fill="x", expand=True)
-        ttk.Label(wf, text="Counters").pack(side="left")
-        self.comp = ttk.Label(res, text="", font=("Segoe UI", 9, "italic"))
-        self.comp.pack(fill="x")
-        self.out = tk.Text(res, height=18, width=44, wrap="word", relief="flat")
-        self.out.pack(fill="both", expand=True)
-        self.out.tag_configure("name", font=("Segoe UI", 11, "bold"))
-        self.out.tag_configure("dim", foreground="#666666")
+    def _set_suggest_role(self, key: str):
+        self.suggest_role = key
+        self.update_results()
 
-        ttk.Label(self.root, padding=(6, 0, 6, 6), foreground="#777777",
-                  text="Manual input only: this app does not read the game. Meta data: rivalsdata.com "
-                       "(not affiliated with NetEase or Marvel).").pack(fill="x")
+    def _on_top(self, on: bool):
+        self.setWindowFlag(Qt.WindowStaysOnTopHint, on)
+        self.show()
 
-    # ---------- actions ----------
+    def set_step(self, key: str):
+        self.step = key
+        self.redraw()
+
+    def state_of(self, slug: str) -> str | None:
+        for key in ("ban", "ally", "enemy"):
+            if slug in self.picks[key]:
+                return key
+        return None
+
     def toggle(self, slug: str):
-        mode = self.mode.get()
-        current = self.picks[mode]
+        current = self.picks[self.step]
         if slug in current:
             current.remove(slug)
         else:
-            # A banned hero can't be on either team; both teams can share a hero.
-            others = ("enemy", "ally") if mode == "ban" else ("ban",)
-            for key in others:
-                if slug in self.picks[key]:
-                    self.picks[key].remove(slug)
-            if len(current) >= MODES[mode][2]:
+            # A banned hero can't be on either team; both teams can have the same hero.
+            others = ("ally", "enemy") if self.step == "ban" else ("ban",)
+            for k in others:
+                if slug in self.picks[k]:
+                    self.picks[k].remove(slug)
+            if len(current) >= STEP[self.step][2]:
                 current.pop(0)
             current.append(slug)
-        self._redraw()
+            if self.step == "ally" and len(current) == STEP["ally"][2]:
+                self.step = "enemy"
+        self.redraw()
 
-    def clear(self):
+    def remove(self, key: str, slug: str):
+        if slug in self.picks[key]:
+            self.picks[key].remove(slug)
+        self.redraw()
+
+    def new_match(self):
         for v in self.picks.values():
             v.clear()
-        self._redraw()
+        self.step = "ban"
+        self.redraw()
 
-    def _redraw(self):
-        for slug, b in self.buttons.items():
-            color = None
-            for key, (_l, c, _n) in MODES.items():
-                if slug in self.picks[key]:
-                    color = c
-            b.configure(bg=color or self.default_bg, fg="white" if color else "black")
-        for key, lab in self.lists.items():
-            names = [self.by_slug[s]["name"] for s in self.picks[key]]
-            lab.configure(text=", ".join(names) or "-")
+    # ---------- drawing ----------
+    def redraw(self):
+        for i, (key, title, color, n) in enumerate(STEPS, 1):
+            b = self.step_buttons[key]
+            count = len(self.picks[key])
+            b.setText(f"{i}.  {title}      {count}" + (f" / {n}" if key != "ban" else ""))
+            if key == self.step:
+                b.setStyleSheet(f"background:{color}; color:#0f1115; border-color:{color}; font-weight:700;")
+            else:
+                b.setStyleSheet(f"border-left: 4px solid {color};")
+        title, color, _n = STEP[self.step]
+        self.hint.setText(f"Click heroes to add to <span style='color:{color};font-weight:600'>{title}</span>"
+                          " · click again to remove")
+        for slug, hb in self.hero_buttons.items():
+            st = self.state_of(slug)
+            hb.setIcon(QIcon(decorate(self.pix(slug, TILE), st)))
+            hb.setStyleSheet("color:#6c7078;" if st == "ban" else (f"color:{STEP[st][1]};" if st else ""))
+        for key, row in self.slot_rows.items():
+            while row.count():
+                w = row.takeAt(0).widget()
+                if w:
+                    w.deleteLater()
+            n = max(STEP[key][2] if key != "ban" else 4, len(self.picks[key]))
+            for i in range(n):
+                btn = QToolButton()
+                btn.setIconSize(QSize(46, 46))
+                btn.setFixedSize(52, 52)
+                btn.setStyleSheet("QToolButton{background:#1f232b;border:1px dashed #2d333d;border-radius:9px;}")
+                if i < len(self.picks[key]):
+                    slug = self.picks[key][i]
+                    btn.setIcon(QIcon(decorate(self.pix(slug, 46), "ban" if key == "ban" else None)))
+                    btn.setToolTip(f"{self.by_slug[slug]['name']} (click to remove)")
+                    btn.setStyleSheet("QToolButton{background:transparent;border:none;}")
+                    btn.setCursor(Qt.PointingHandCursor)
+                    btn.clicked.connect(lambda _=False, k=key, s=slug: self.remove(k, s))
+                row.addWidget(btn)
         self.update_results()
 
-    def _apply_filter(self):
-        q = self.filter.get().strip().lower()
-        for slug, b in self.buttons.items():
-            match = not q or q in self.by_slug[slug]["name"].lower()
-            b.configure(state="normal" if match else "disabled")
-
     def update_results(self):
+        while self.results.count():
+            w = self.results.takeAt(0).widget()
+            if w:
+                w.deleteLater()
         enemies = [self.by_slug[s] for s in self.picks["enemy"]]
-        self.comp.configure(text=engine.describe_comp(enemies))
-        results = engine.suggest(self.heroes, self.meta, self.picks["enemy"], self.picks["ban"],
-                                 self.picks["ally"], role=self.role.get(),
-                                 counter_weight=self.weight.get(), top=5)
-        self.out.configure(state="normal")
-        self.out.delete("1.0", "end")
-        for i, s in enumerate(results, 1):
-            self.out.insert("end", f"{i}. {s.name}", "name")
-            self.out.insert("end", f"   score {s.score:+.2f}\n", "dim")
-            self.out.insert("end", "   " + "; ".join(s.reasons) + "\n")
-            if s.confidence == "low":
-                self.out.insert("end", "   (matchup data is a rough guess)\n", "dim")
-        self.out.configure(state="disabled")
+        self.comp.setText(engine.describe_comp(enemies) if enemies else
+                          "Add enemy heroes to see counters. Until then, picks are by meta only.")
+        res = engine.suggest(self.heroes, self.meta, self.picks["enemy"], self.picks["ban"], self.picks["ally"],
+                             role=self.suggest_role, counter_weight=self.slider.value() / 10, top=5)
+        for i, s in enumerate(res):
+            self.results.addWidget(self._result_card(i, s))
 
+    def _result_card(self, i: int, s: engine.Suggestion) -> QWidget:
+        w = QFrame()
+        w.setObjectName("best" if i == 0 else "pick")
+        w.setStyleSheet("#best{background:#1f2a3a;border:1px solid #3d8bfd;border-radius:10px;}"
+                        "#pick{background:#1d2129;border-radius:10px;}")
+        lay = QHBoxLayout(w)
+        lay.setContentsMargins(8, 8, 10, 8)
+        img = QLabel()
+        img.setPixmap(self.pix(s.slug, 60 if i == 0 else 46))
+        lay.addWidget(img)
+        col = QVBoxLayout()
+        col.setSpacing(2)
+        st = (self.meta.get("heroes") or {}).get(s.slug, {})
+        tier = st.get("tier", "?")
+        tc = TIER_COLORS.get(tier, "#a0a4ab")
+        name = QLabel(f"<span style='font-size:{16 if i == 0 else 13}px;font-weight:700'>{i + 1}. {s.name}</span>"
+                      f"&nbsp;&nbsp;<span style='background:{tc};color:#0f1115;font-weight:700'>&nbsp;{tier}&nbsp;"
+                      "</span>"
+                      + (f"&nbsp;&nbsp;<span style='color:#8a8f98'>{st['winrate']:.1f}% WR</span>" if st else ""))
+        col.addWidget(name)
+        why = s.reasons[1:]
+        text = "  ·  ".join(why) if why else "Strong in the current meta"
+        if s.confidence == "low" and why:
+            text += "  ·  matchup is a rough guess"
+        reason = QLabel(text, wordWrap=True)
+        reason.setStyleSheet("color:#a9aeb6;font-size:11px;")
+        col.addWidget(reason)
+        lay.addLayout(col, 1)
+        return w
+
+    # ---------- meta ----------
     def refresh_meta(self, force: bool):
-        self.status.set("Updating meta...")
+        self.status.setText("Updating meta…")
 
-        def work():
+        def job():
             meta, msg = scraper.get_meta(self.dir / "meta_cache.json", self.snapshot, force=force)
-            self.root.after(0, lambda: self._meta_ready(meta, msg))
+            self.bus.meta_ready.emit(meta, msg)
 
-        threading.Thread(target=work, daemon=True).start()
+        self.pool.submit(job)
 
     def _meta_ready(self, meta: dict, msg: str):
         self.meta = meta
-        self.status.set(msg)
+        self.status.setText(msg)
         self.update_results()
 
 
 def main():
-    root = tk.Tk()
-    App(root)
-    root.mainloop()
+    app = QApplication(sys.argv)
+    app.setStyleSheet(QSS)
+    w = Window()
+    w.show()
+    sys.exit(app.exec())
 
 
 if __name__ == "__main__":

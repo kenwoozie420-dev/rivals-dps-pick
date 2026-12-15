@@ -1,0 +1,47 @@
+import os
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+QtWidgets = pytest.importorskip("PySide6.QtWidgets")
+
+
+@pytest.fixture
+def window(tmp_path, monkeypatch):
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    from rivals_pick import scraper, ui
+    monkeypatch.setattr(scraper, "fetch_stats", lambda *a, **k: (_ for _ in ()).throw(OSError("offline")))
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    w = ui.Window(fetch_portraits=False)
+    yield w
+    w.pool.shutdown(wait=True)
+    w.close()
+
+
+def test_flow_ban_team_enemy(window):
+    w = window
+    assert w.step == "ban"
+    w.toggle("hela")
+    w.set_step("ally")
+    for s in ["dracula", "emma-frost", "invisible-woman", "rocket-raccoon", "psylocke"]:
+        w.toggle(s)
+    assert w.step == "enemy"  # auto-advances when your team is full
+    w.toggle("hela")  # picking a banned hero for a team un-bans it
+    assert "hela" not in w.picks["ban"] and "hela" in w.picks["enemy"]
+    w.toggle("hela")
+    assert w.picks["enemy"] == []
+    w.new_match()
+    assert w.step == "ban" and all(not v for v in w.picks.values())
+
+
+def test_suggestions_skip_bans_and_team(window):
+    w = window
+    w.toggle("star-lord")
+    w.set_step("ally")
+    w.toggle("spider-man")
+    w.update_results()
+    from rivals_pick import engine
+    res = engine.suggest(w.heroes, w.meta, [], w.picks["ban"], w.picks["ally"])
+    assert {"star-lord", "spider-man"}.isdisjoint({r.slug for r in res})
+    assert w.results.count() == 5

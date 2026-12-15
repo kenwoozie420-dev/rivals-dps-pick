@@ -1,7 +1,15 @@
 # Rivals DPS Pick
 
-A small Windows app for Marvel Rivals: click the enemy team and the banned heroes,
-and it suggests the best DPS (or tank / support) picks for that match.
+A small Windows app for Marvel Rivals. Enter the draft in order (**1. Bans**, **2. Your team**,
+**3. Enemy team**) by clicking hero portraits, and it suggests the best DPS (or tank / support)
+picks for that match.
+
+## Hero portraits
+
+On first run the app downloads each hero's icon from the Marvel Rivals fandom wiki and caches it in
+`%APPDATA%\RivalsDPSPick\portraits`. Until a portrait is downloaded, the hero shows as a colored tile
+with initials. To use your own image, drop `<slug>.png` (for example `spider-man.png`) in that folder;
+it always wins over the download.
 
 ## How it decides
 
@@ -49,5 +57,7 @@ python -m pip install -r requirements-dev.txt
 python -m pytest -q
 python run.py
 ```
+
+The window is built with PySide6 (Qt).
 
 Not affiliated with NetEase, Marvel or rivalsdata.com.
