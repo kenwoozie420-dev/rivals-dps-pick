@@ -1017,7 +1017,7 @@ class Window(QMainWindow):
 
     def set_played(self, slug: str):
         self.played = None if self.played == slug else slug
-        self.update_results()
+        self.redraw()
 
     def _draw_played(self):
         name = self.by_slug[self.played]["name"] if self.played else None
