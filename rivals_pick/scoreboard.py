@@ -373,6 +373,36 @@ def foreground_info() -> tuple[str, str]:
     return buf.value, exe
 
 
+OWN_EXE = ("rivalsdpspick", "python")
+
+
+def is_own(title: str, exe: str) -> bool:
+    return exe.lower().startswith(OWN_EXE) or title.lower().startswith("rivals dps pick")
+
+
+def game_running() -> bool:
+    """Is a Marvel Rivals window open (anywhere)? Looks at window titles only."""
+    if not sys.platform.startswith("win"):
+        return False
+    import ctypes
+    from ctypes import wintypes
+    user32 = ctypes.windll.user32
+    found = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def each(hwnd, _):
+        if user32.IsWindowVisible(hwnd):
+            buf = ctypes.create_unicode_buffer(256)
+            user32.GetWindowTextW(hwnd, buf, 256)
+            if any(t in buf.value.lower() for t in GAME_TITLES):
+                found.append(hwnd)
+                return False
+        return True
+
+    user32.EnumWindows(each, 0)
+    return bool(found)
+
+
 def is_game(title: str, exe: str) -> bool:
     t, e = title.lower(), exe.lower()
     return any(g in t for g in GAME_TITLES) or e.startswith("marvel")
@@ -427,8 +457,12 @@ class TabWatcher(QObject):
                 self.on_capture(self.grab())
             else:
                 title, exe = self.info()
-                self.status = (time.strftime("%H:%M:%S") + f"  Tab held, but the window in front isn't the game: "
-                               f"\"{title or '?'}\" ({exe or '?'})")
+                if is_own(title, exe):
+                    self.status = (time.strftime("%H:%M:%S") + "  Tab went to this app, not the game: click into "
+                                   "the game (or press Esc here) and hold Tab again")
+                else:
+                    self.status = (time.strftime("%H:%M:%S") + f"  Tab held, but the window in front isn't the game: "
+                                   f"\"{title or '?'}\" ({exe or '?'})")
 
     def feed(self, pressed: bool, now: float):
         """Drive the watcher by hand (tests)."""

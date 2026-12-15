@@ -687,6 +687,10 @@ class Window(QMainWindow):
             if found:
                 self._pick_typed(found[0]["slug"])
             return True
+        if key == Qt.Key_Tab and self.settings.data.get("tab_read") and scoreboard.game_running():
+            # Tab pressed while this app has focus: step aside so the game gets the next Tab.
+            self.hide()
+            return True
         if key == Qt.Key_Escape:
             if self.search.text():
                 self.search.clear()
@@ -1133,6 +1137,9 @@ class Window(QMainWindow):
         NEW in Best picks). A "?" row is emptied. A portrait the app doesn't know yet keeps the hero that
         row had before, so a half-taught read never wipes heroes you already have.
         """
+        if r.slots and all(sl.slug == scoreboard.EMPTY for sl in r.slots):
+            self.tab_watcher.status = time.strftime("%H:%M:%S") + "  no scoreboard on screen: nothing changed"
+            return
         if r.found == 0 and not r.hidden:
             if r.unknown:
                 self.hint.setText(f"Tab: {r.unknown} portraits not learned yet. Teach them once in "

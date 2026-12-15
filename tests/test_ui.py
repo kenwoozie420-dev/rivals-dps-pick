@@ -394,3 +394,20 @@ def test_tab_status_line(window):
     w.on_scoreboard(_scene(1728, 1080))
     assert "to teach" in w.tab_status_text()
     w.set_tab_read(False)
+
+
+def test_blank_screen_read_changes_nothing(window):
+    from rivals_pick.scoreboard import EMPTY, Reading, Slot
+    w = window
+    w.picks["enemy"] = ["venom"]
+    w.tab_rows["enemy"][0] = "venom"
+    slots = [Slot(side, i, None, [], EMPTY) for side in ("ally", "enemy") for i in range(6)]
+    w.apply_reading(Reading(None, [], [], slots, None))
+    assert w.picks["enemy"] == ["venom"] and "no scoreboard" in w.tab_watcher.status
+
+
+def test_own_window_is_not_the_game():
+    from rivals_pick import scoreboard
+    assert scoreboard.is_own("Rivals DPS Pick 1.10.4", "RivalsDPSPick.exe")
+    assert not scoreboard.is_game("Rivals DPS Pick 1.10.4", "RivalsDPSPick.exe")
+    assert scoreboard.is_game("Marvel Rivals  ", "Marvel-Win64-Shipping.exe")
