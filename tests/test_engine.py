@@ -42,10 +42,40 @@ def test_describe_comp(tmp_path):
     heroes, _ = heroes_and_meta(tmp_path)
     by = {h["slug"]: h for h in heroes}
     label = engine.describe_comp([by[s] for s in ["spider-man", "psylocke", "magik", "venom"]])
-    assert label.startswith("Dive comp")
+    assert "Dive comp" in label and label.startswith("2-2-0") is False
 
 
 def test_small_sample_is_shrunk():
     big = engine.adjusted_winrate({"winrate": 60, "games": 20000})
     small = engine.adjusted_winrate({"winrate": 60, "games": 200})
     assert big > small > 50
+
+
+def test_role_shape_and_triple_labels(tmp_path):
+    heroes, _ = heroes_and_meta(tmp_path)
+    by = {h["slug"]: h for h in heroes}
+    team = [by[s] for s in ["thor", "groot", "emma-frost", "hela", "mantis", "luna-snow"]]
+    assert engine.role_shape(team) == "Triple tank (3-1-2)"
+    assert engine.role_shape([by[s] for s in ["thor", "hela", "mantis"]]) == "1-1-1"
+
+
+def test_triple_tank_boosts_anti_tank(tmp_path):
+    heroes, meta = heroes_and_meta(tmp_path)
+    enemy = ["thor", "groot", "emma-frost", "hela", "mantis", "luna-snow"]
+    res = {s.slug: s for s in engine.suggest(heroes, meta, enemy, [], top=50)}
+    assert "anti-tank vs triple tank" in res["wolverine"].reasons
+    assert "anti-tank vs triple tank" not in res["hela"].reasons
+
+
+def test_missing_role(tmp_path):
+    heroes, _ = heroes_and_meta(tmp_path)
+    by = {h["slug"]: h for h in heroes}
+    assert engine.missing_role([]) is None
+    assert engine.missing_role([by[s] for s in ["hela", "magik", "storm", "mantis", "luna-snow"]]) == "vanguard"
+    assert engine.missing_role([by[s] for s in ["thor", "groot", "hela", "mantis", "luna-snow"]]) == "duelist"
+
+
+def test_ban_suggestions_skip_taken(tmp_path):
+    heroes, meta = heroes_and_meta(tmp_path)
+    top = engine.ban_suggestions(meta, heroes, exclude=["devil-dinosaur"], top=3)
+    assert top[0] == "gambit" and "devil-dinosaur" not in top and len(top) == 3

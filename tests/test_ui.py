@@ -82,3 +82,41 @@ def test_toggle_visible_and_hotkey_noop_off_windows(window):
     assert w.isVisible()
     hk = GlobalHotkey(QtWidgets.QApplication.instance(), int(w.winId()), "F12", w.toggle_visible)
     hk.unregister()
+
+
+def test_swap_enemy_slot(window):
+    w = window
+    w.set_step("enemy")
+    for s in ["thor", "groot", "hela", "magik", "mantis", "luna-snow"]:
+        w.toggle(s)
+    w.select_slot("enemy", 2)  # enemy switched Hela -> Hawkeye
+    w.toggle("hawkeye")
+    assert w.picks["enemy"] == ["thor", "groot", "hawkeye", "magik", "mantis", "luna-snow"]
+    assert w.selected is None
+
+
+def test_full_team_replaces_same_role(window):
+    w = window
+    w.set_step("enemy")
+    for s in ["thor", "groot", "hela", "magik", "mantis", "luna-snow"]:
+        w.toggle(s)
+    w.toggle("rocket-raccoon")  # a 7th, support: replaces the last support
+    assert w.picks["enemy"] == ["thor", "groot", "hela", "magik", "mantis", "rocket-raccoon"]
+
+
+def test_empty_slot_jumps_to_step_and_quick_ban(window):
+    w = window
+    w.select_slot("enemy", 0)
+    assert w.step == "enemy"
+    w._quick_ban("gambit")
+    assert w.picks["ban"] == ["gambit"]
+
+
+def test_role_hint(window):
+    w = window
+    w.set_step("ally")
+    for s in ["hela", "magik", "storm", "mantis"]:
+        w.toggle(s)
+    assert not w.role_hint.isHidden() and w.role_hint.property("role") == "vanguard"
+    w._take_hint()
+    assert w.suggest_role == "vanguard" and w.role_hint.isHidden()

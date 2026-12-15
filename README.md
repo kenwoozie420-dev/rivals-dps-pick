@@ -11,6 +11,16 @@ own image, drop `<slug>.png` (for example `spider-man.png`) in `%APPDATA%\\Rival
 it always wins. Heroes released after this build are downloaded from the wiki on first run, and show
 as a colored tile with initials until then.
 
+## Fast drafting
+
+- **Most banned** (during step 1): the 8 most-banned heroes in the current meta, one click to ban.
+- **Swaps**: click a hero's slot on the right (it gets a yellow frame), then click the new hero.
+  Right-click a slot to remove it. If a team is already full, a new hero replaces the last one of
+  the same role.
+- **Odd comps**: the enemy comp shows its shape (for example *Triple tank (3-1-2)*), and picks get
+  a boost against it: anti-tank heroes vs triple tank, burst/backline divers vs triple support,
+  burst vs triple DPS. With 4+ teammates entered, a yellow bar suggests the role your team is missing.
+
 ## Overlay (F12)
 
 Press **F12** anywhere, including in game, to show or hide the window. With **Overlay** ticked

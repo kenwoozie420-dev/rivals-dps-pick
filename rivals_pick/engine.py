@@ -34,8 +34,69 @@ def meta_score(stats: dict | None) -> float:
     return (adjusted_winrate(stats) - 50.0) / 2.0 + TIER_BONUS.get(stats.get("tier", "C"), 0.0)
 
 
+ROLE_ORDER = ("vanguard", "duelist", "strategist")
+ROLE_SHORT = {"vanguard": "tank", "duelist": "DPS", "strategist": "support"}
+ROLE_TAB = {"vanguard": "Tank", "duelist": "DPS", "strategist": "Support"}
+
+
+def role_counts(team: list[dict]) -> dict[str, int]:
+    c = Counter(h["role"] for h in team)
+    return {r: c.get(r, 0) for r in ROLE_ORDER}
+
+
+def role_shape(team: list[dict]) -> str:
+    """'Triple tank (3-1-2)' or '2-2-2' style label (tank-DPS-support)."""
+    c = role_counts(team)
+    shape = "-".join(str(c[r]) for r in ROLE_ORDER)
+    for r in ROLE_ORDER:
+        if c[r] >= 3:
+            word = {3: "Triple", 4: "Quad", 5: "Five", 6: "Six"}[min(c[r], 6)]
+            return f"{word} {ROLE_SHORT[r]} ({shape})"
+    return shape
+
+
+# Extra nudges against lopsided comps: (enemy role, min count, hero test, reason)
+COMP_RULES = [
+    ("vanguard", 3, lambda h: "tank" in h.get("strong_vs_tags", []), "anti-tank vs triple tank"),
+    ("strategist", 3, lambda h: "sustain" in h.get("strong_vs_tags", []) or "burst" in h["tags"],
+     "burst/backline vs triple support"),
+    ("duelist", 3, lambda h: "burst" in h["tags"] or "dive" in h.get("strong_vs_tags", []),
+     "punishes squishy triple DPS"),
+]
+COMP_BONUS = 0.6
+
+
+def comp_bonus(hero: dict, enemies: list[dict]) -> tuple[float, list[str]]:
+    c = role_counts(enemies)
+    total, reasons = 0.0, []
+    for role, n, test, why in COMP_RULES:
+        if c[role] >= n and test(hero):
+            total += COMP_BONUS
+            reasons.append(why)
+    return total, reasons
+
+
+def missing_role(allies: list[dict]) -> str | None:
+    """With 2-2-2 as the baseline, the role your team is shortest on (None if no team yet)."""
+    if not allies:
+        return None
+    c = role_counts(allies)
+    need = {r: 2 - c[r] for r in ROLE_ORDER}
+    best = max(ROLE_ORDER, key=lambda r: (need[r], r == "duelist"))
+    return best if need[best] > 0 else None
+
+
+def ban_suggestions(meta: dict, heroes: list[dict], exclude: list[str], top: int = 8) -> list[str]:
+    """Most-banned heroes in the current meta, skipping ones already banned or picked."""
+    stats = meta.get("heroes", {})
+    known = {h["slug"] for h in heroes}
+    ranked = sorted((s for s in stats if s in known and s not in exclude),
+                    key=lambda s: stats[s].get("banrate", 0), reverse=True)
+    return ranked[:top]
+
+
 def describe_comp(enemies: list[dict]) -> str:
-    """A short label like 'Dive comp (3 divers)'."""
+    """A short label like 'Triple tank (3-1-2) · Brawl comp'."""
     if not enemies:
         return "No enemy heroes entered"
     counts = Counter(t for h in enemies for t in h["tags"] if t in COMP_STYLES)
@@ -47,7 +108,7 @@ def describe_comp(enemies: list[dict]) -> str:
         label = f"{style.capitalize()} comp ({n} {style} heroes)"
     if flyers >= 2:
         label += f", {flyers} flyers"
-    return label
+    return f"{role_shape(enemies)}  ·  {label}"
 
 
 def counter_score(hero: dict, enemies: list[dict]) -> tuple[float, list[str]]:
@@ -105,6 +166,8 @@ def suggest(heroes: list[dict], meta: dict, enemy: list[str], bans: list[str],
         st = stats.get(h["slug"])
         m = meta_score(st)
         c, reasons = counter_score(h, enemies)
+        cb, cb_reasons = comp_bonus(h, enemies)
+        reasons = cb_reasons + reasons
         if st:
             reasons.insert(0, f"{st['tier']} tier, {st['winrate']:.1f}% WR")
         else:
@@ -112,7 +175,7 @@ def suggest(heroes: list[dict], meta: dict, enemy: list[str], bans: list[str],
         bonus = POOL_BONUS if in_pool else 0.0
         if in_pool:
             reasons.insert(1, "in your hero pool")
-        out.append(Suggestion(h["slug"], h["name"], m + counter_weight * c + bonus, m, c,
+        out.append(Suggestion(h["slug"], h["name"], m + counter_weight * (c + cb) + bonus, m, c,
                               reasons, h.get("confidence", "medium")))
     out.sort(key=lambda s: s.score, reverse=True)
     return out[:top]

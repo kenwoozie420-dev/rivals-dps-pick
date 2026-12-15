@@ -179,6 +179,7 @@ class Window(QMainWindow):
         self.meta = self.snapshot
         self.picks: dict[str, list[str]] = {k: [] for k, *_ in STEPS}
         self.step = "ban"
+        self.selected: tuple[str, int] | None = None  # slot picked for a quick swap
         self.role_filter = "all"
         self.suggest_role = "duelist"
         self.images: dict[str, QPixmap] = {}
@@ -299,6 +300,17 @@ class Window(QMainWindow):
         self.search.textChanged.connect(lambda _t: self._layout_grid())
         bar.addWidget(self.search)
         gl.addLayout(bar)
+        self.ban_box = QWidget()
+        bb = QHBoxLayout(self.ban_box)
+        bb.setContentsMargins(4, 4, 4, 4)
+        bb.setSpacing(6)
+        bb.addWidget(QLabel("<span style='color:#ff4d5e;font-weight:600'>Most banned</span>"
+                            "<br><span style='color:#8a8f98;font-size:11px'>one click to ban</span>"))
+        self.ban_row = QHBoxLayout()
+        self.ban_row.setSpacing(4)
+        bb.addLayout(self.ban_row)
+        bb.addStretch()
+        gl.addWidget(self.ban_box)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         holder = QWidget()
@@ -343,8 +355,10 @@ class Window(QMainWindow):
         rh.addWidget(QLabel("<span style='font-size:15px;font-weight:700'>Best picks</span>"))
         rh.addStretch()
         rg = QButtonGroup(self)
+        self.role_chips: dict[str, QPushButton] = {}
         for key, label in (("duelist", "DPS"), ("vanguard", "Tank"), ("strategist", "Support")):
             c = QPushButton(label, objectName="chip", checkable=True, checked=key == "duelist")
+            self.role_chips[key] = c
             c.clicked.connect(lambda _=False, k=key: self._set_suggest_role(k))
             rg.addButton(c)
             rh.addWidget(c)
@@ -357,6 +371,13 @@ class Window(QMainWindow):
         self.only_pool.toggled.connect(lambda _on: self.update_results())
         cr.addWidget(self.only_pool)
         rl.addLayout(cr)
+        self.role_hint = QPushButton(objectName="hint")
+        self.role_hint.setCursor(Qt.PointingHandCursor)
+        self.role_hint.setStyleSheet("QPushButton#hint{background:#2a2412;border:1px solid #6b5a1e;color:#ffd23f;"
+                                     "text-align:left;padding:6px 10px;border-radius:8px;}")
+        self.role_hint.clicked.connect(self._take_hint)
+        self.role_hint.hide()
+        rl.addWidget(self.role_hint)
         sl = QHBoxLayout()
         sl.addWidget(QLabel("Meta", objectName="muted"))
         self.slider = QSlider(Qt.Horizontal, minimum=0, maximum=30, value=15)
@@ -438,6 +459,9 @@ class Window(QMainWindow):
         return None
 
     def toggle(self, slug: str):
+        if self.selected:
+            self.swap(slug)
+            return
         current = self.picks[self.step]
         if slug in current:
             current.remove(slug)
@@ -448,7 +472,9 @@ class Window(QMainWindow):
                 if slug in self.picks[k]:
                     self.picks[k].remove(slug)
             if len(current) >= STEP[self.step][2]:
-                current.pop(0)
+                # Full team: a new hero most likely replaces someone of the same role.
+                same = [i for i, s in enumerate(current) if self.by_slug[s]["role"] == self.by_slug[slug]["role"]]
+                current.pop(same[-1] if same and self.step != "ban" else 0)
             current.append(slug)
             if len(current) == STEP[self.step][2] and self.step in NEXT_STEP:
                 self.step = NEXT_STEP[self.step]
@@ -457,12 +483,47 @@ class Window(QMainWindow):
     def remove(self, key: str, slug: str):
         if slug in self.picks[key]:
             self.picks[key].remove(slug)
+        self.selected = None
         self.redraw()
+
+    def select_slot(self, key: str, index: int):
+        """Click a filled slot to mark it for a swap; click an empty one to jump to that step."""
+        if index >= len(self.picks[key]):
+            self.selected = None
+            self.step = key
+        elif self.selected == (key, index):
+            self.selected = None
+        else:
+            self.selected = (key, index)
+        self.redraw()
+
+    def swap(self, slug: str):
+        key, index = self.selected
+        team = self.picks[key]
+        self.selected = None
+        if slug in team:  # already there: just move it into this slot
+            team.remove(slug)
+            index = min(index, len(team))
+        else:
+            team.pop(index)
+        others = ("ally", "enemy") if key == "ban" else ("ban",)
+        for k in others:
+            if slug in self.picks[k]:
+                self.picks[k].remove(slug)
+        team.insert(index, slug)
+        self.redraw()
+
+    def _take_hint(self):
+        role = self.role_hint.property("role")
+        if role:
+            self.role_chips[role].setChecked(True)
+            self._set_suggest_role(role)
 
     def new_match(self):
         for v in self.picks.values():
             v.clear()
         self.step = "ban"
+        self.selected = None
         self.redraw()
 
     # ---------- drawing ----------
@@ -478,6 +539,11 @@ class Window(QMainWindow):
         title, color, _n = STEP[self.step]
         self.hint.setText(f"Click heroes to add to <span style='color:{color};font-weight:600'>{title}</span>"
                           " · click again to remove · right-click ★ your heroes")
+        if self.selected:
+            k, i = self.selected
+            self.hint.setText(f"<span style='color:#ffd23f;font-weight:600'>Swap:</span> click the hero replacing "
+                              f"{self.by_slug[self.picks[k][i]]['name']}  ·  click the slot again to cancel")
+        self._draw_ban_suggestions()
         for slug, hb in self.hero_buttons.items():
             st = self.state_of(slug)
             hb.setIcon(QIcon(decorate(self.pix(slug, TILE), st, slug in self.settings.pool)))
@@ -495,15 +561,50 @@ class Window(QMainWindow):
                 btn.setIconSize(QSize(46, 46))
                 btn.setFixedSize(52, 52)
                 btn.setStyleSheet("QToolButton{background:#1f232b;border:1px dashed #2d333d;border-radius:9px;}")
+                btn.setCursor(Qt.PointingHandCursor)
+                btn.clicked.connect(lambda _=False, k=key, i=i: self.select_slot(k, i))
                 if i < len(self.picks[key]):
                     slug = self.picks[key][i]
                     btn.setIcon(QIcon(decorate(self.pix(slug, 46), "ban" if key == "ban" else None)))
-                    btn.setToolTip(f"{self.by_slug[slug]['name']} (click to remove)")
-                    btn.setStyleSheet("QToolButton{background:transparent;border:none;}")
-                    btn.setCursor(Qt.PointingHandCursor)
-                    btn.clicked.connect(lambda _=False, k=key, s=slug: self.remove(k, s))
+                    btn.setToolTip(f"{self.by_slug[slug]['name']}\nClick, then click the new hero to swap."
+                                   "\nRight-click to remove.")
+                    sel = self.selected == (key, i)
+                    btn.setStyleSheet("QToolButton{background:transparent;border:%s;border-radius:9px;}"
+                                      % ("2px solid #ffd23f" if sel else "none"))
+                    btn.setContextMenuPolicy(Qt.CustomContextMenu)
+                    btn.customContextMenuRequested.connect(lambda _p, k=key, s=slug: self.remove(k, s))
                 row.addWidget(btn)
         self.update_results()
+
+    def _draw_ban_suggestions(self):
+        while self.ban_row.count():
+            w = self.ban_row.takeAt(0).widget()
+            if w:
+                w.deleteLater()
+        show = self.step == "ban" and len(self.picks["ban"]) < STEP["ban"][2]
+        self.ban_box.setVisible(show)
+        if not show:
+            return
+        taken = self.picks["ban"] + self.picks["ally"] + self.picks["enemy"]
+        stats = self.meta.get("heroes", {})
+        for slug in engine.ban_suggestions(self.meta, self.heroes, taken, top=8):
+            b = QToolButton()
+            b.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
+            b.setIconSize(QSize(44, 44))
+            b.setFixedSize(58, 66)
+            b.setIcon(QIcon(self.pix(slug, 44)))
+            b.setText(f"{stats[slug]['banrate']:.0f}%")
+            b.setToolTip(f"Ban {self.by_slug[slug]['name']} ({stats[slug]['banrate']:.1f}% ban rate)")
+            b.setStyleSheet("QToolButton{background:transparent;border:none;color:#ff8a95;font-size:11px;}"
+                            "QToolButton:hover{background:#2a1d22;border-radius:8px;}")
+            b.setCursor(Qt.PointingHandCursor)
+            b.clicked.connect(lambda _=False, s=slug: self._quick_ban(s))
+            self.ban_row.addWidget(b)
+
+    def _quick_ban(self, slug: str):
+        self.selected = None
+        self.step = "ban"
+        self.toggle(slug)
 
     def update_results(self):
         while self.results.count():
@@ -513,6 +614,15 @@ class Window(QMainWindow):
         enemies = [self.by_slug[s] for s in self.picks["enemy"]]
         self.comp.setText(engine.describe_comp(enemies) if enemies else
                           "Add enemy heroes to see counters. Until then, picks are by meta only.")
+        allies = [self.by_slug[s] for s in self.picks["ally"]]
+        need = engine.missing_role(allies) if len(allies) >= 4 else None
+        if need and need != self.suggest_role:
+            self.role_hint.setText(f"Your team: {engine.role_shape(allies)}  →  you should go "
+                                   f"{engine.ROLE_TAB[need]} (click)")
+            self.role_hint.setProperty("role", need)
+            self.role_hint.show()
+        else:
+            self.role_hint.hide()
         res = engine.suggest(self.heroes, self.meta, self.picks["enemy"], self.picks["ban"], self.picks["ally"],
                              role=self.suggest_role, counter_weight=self.slider.value() / 10, top=5,
                              pool=self.settings.pool, only_pool=self.only_pool.isChecked())
