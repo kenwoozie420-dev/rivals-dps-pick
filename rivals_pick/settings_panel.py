@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, QUrl
-from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+from PySide6.QtGui import QDesktopServices, QPixmap
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
                                QListWidgetItem, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea,
                                QStackedWidget, QVBoxLayout, QWidget)
 
 from . import __version__, hotkey, profile, updater
+from .scoreboard import HIDDEN
 
 PAGES = ["Display", "Show/hide key", "Tab scoreboard", "Profile", "Hero pool", "My stats", "Meta data", "Updates", "About"]
 
@@ -119,7 +120,10 @@ class SettingsPanel(QFrame):
         elif name == "Hero pool":
             self.refresh_pool()
         elif name == "Tab scoreboard":
-            self.tab_status.setText("Ready: hold Tab in a match." if self.w.scoreboard_layout() else
+            self.refresh_teach()
+            known = len({s for s, _ in self.w.matcher.refs})
+            self.tab_status.setText(f"Ready: hold Tab in a match. Knows {known} heroes so far."
+                                    if self.w.scoreboard_layout() else
                                     "Not set up yet for the scoreboard layout. Turn on Save Tab screenshots "
                                     "and send one to the developer.")
         elif name == "Meta data":
@@ -163,7 +167,7 @@ class SettingsPanel(QFrame):
             "Tab scoreboard",
             "Fills both teams by itself every time you hold <b>Tab</b> in a match, so swaps show up without typing."
             "<br><br>How: while Tab is held in Marvel Rivals, the app takes a normal screenshot of your monitor "
-            "and compares the 12 portraits with the ones it ships with. It never reads the game's memory, files "
+            "and compares the 12 portraits with the ones you taught it. It never reads the game's memory, files "
             "or network, and never sends keys to the game."
             "<br><br><span style='color:#ffd23f'><b>Risk:</b> NetEase hasn't said whether automatic screen "
             "reading is allowed. It's off by default; turning it on is your call and your account.</span>"
@@ -179,12 +183,61 @@ class SettingsPanel(QFrame):
         lay.addWidget(save)
         self.tab_status = QLabel(objectName="sub", wordWrap=True)
         lay.addWidget(self.tab_status)
+        lay.addWidget(QLabel("<b>Teach it the portraits</b>", textFormat=Qt.RichText))
+        lay.addWidget(QLabel(
+            "The scoreboard uses different art than the app, and skins change it, so it learns from you: "
+            "hold Tab in a match, come back here and pick the hero next to each portrait it doesn't know. "
+            "Once per hero (and per skin) is enough.", objectName="sub", wordWrap=True))
+        self.teach_box = QWidget()
+        self.teach_grid = QGridLayout(self.teach_box)
+        self.teach_grid.setContentsMargins(0, 0, 0, 0)
+        self.teach_grid.setHorizontalSpacing(8)
+        lay.addWidget(self.teach_box)
+        self.teach_btn = QPushButton("Save and learn", objectName="accent")
+        self.teach_btn.clicked.connect(self._teach)
+        lay.addWidget(self.teach_btn, 0, Qt.AlignLeft)
+        self.teach_combos: list[QComboBox] = []
         op = QPushButton("Open screenshots folder")
         op.clicked.connect(lambda: ((w.dir / "tab_captures").mkdir(exist_ok=True),
                                     QDesktopServices.openUrl(QUrl.fromLocalFile(str(w.dir / "tab_captures")))))
         lay.addWidget(op, 0, Qt.AlignLeft)
         lay.addStretch(1)
         return page
+
+    def refresh_teach(self):
+        while self.teach_grid.count():
+            self.teach_grid.takeAt(0).widget().deleteLater()
+        self.teach_combos = []
+        r = self.w.last_reading
+        if r is None:
+            self.teach_grid.addWidget(QLabel("No Tab read yet. Turn it on above, hold Tab in a match, then "
+                                             "come back here.", objectName="sub", wordWrap=True), 0, 0)
+            self.teach_btn.setEnabled(False)
+            return
+        heroes = sorted(self.w.heroes, key=lambda h: h["name"])
+        for n, slot in enumerate(r.slots):
+            col = 0 if slot.side == "ally" else 3
+            if n in (0, 6):
+                self.teach_grid.addWidget(QLabel("<b>Your team</b>" if col == 0 else "<b>Enemy team</b>",
+                                                 textFormat=Qt.RichText), 0, col, 1, 2)
+            pic = QLabel()
+            pic.setPixmap(QPixmap.fromImage(slot.image).scaled(40, 35, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+            box = QComboBox()
+            box.addItem("— not sure —", None)
+            box.addItem("Hidden (?)", HIDDEN)
+            for h in heroes:
+                box.addItem(h["name"], h["slug"])
+            box.setCurrentIndex(max(0, box.findData(slot.slug)) if slot.slug else 0)
+            self.teach_grid.addWidget(pic, slot.index + 1, col)
+            self.teach_grid.addWidget(box, slot.index + 1, col + 1)
+            self.teach_combos.append(box)
+        self.teach_grid.setColumnMinimumWidth(2, 16)
+        self.teach_btn.setEnabled(True)
+
+    def _teach(self):
+        n = self.w.teach([b.currentData() for b in self.teach_combos])
+        self.refresh_teach()
+        self.tab_status.setText(f"Learned {n} new portrait{'s' if n != 1 else ''}. The teams were filled again.")
 
     def _profile(self):
         page, lay = _page("Profile", "Your rivalsdata.com profile: shown in the header.")

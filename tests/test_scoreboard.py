@@ -2,56 +2,66 @@ import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PySide6.QtCore import QRect
 from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QApplication
-from PySide6.QtCore import QRect
 
 from rivals_pick import scoreboard
+from rivals_pick.data_store import PACKAGE_DATA
 from rivals_pick.portraits import BUNDLED
 
 app = QApplication.instance() or QApplication([])
 
 ALLY = ["storm", "hela", "magik", "thor", "mantis", "luna-snow"]
 ENEMY = ["spider-man", "psylocke", "venom", "groot", "rocket-raccoon", "invisible-woman"]
+LAYOUT = scoreboard.Layout.load(PACKAGE_DATA / "scoreboard_layout.json")
 
 
-def _layout():
-    col = lambda x: [(x, 0.2 + i * 0.1, 0.03, 0.053) for i in range(6)]
-    return scoreboard.Layout(col(0.1), col(0.6), me=0)
-
-
-def _portraits():
+def _pics():
     return {p.stem: QImage(str(p)) for p in BUNDLED.glob("*.png")}
 
 
-def _scene(layout):
-    img = QImage(1920, 1080, QImage.Format_RGB32)
-    img.fill(QColor("#101318"))
+def _scene(width, height, ally=ALLY, enemy=ENEMY, me=1, hidden_enemy=False):
+    """Fake scoreboard: portraits drawn where the layout expects them, yellow badge on your row."""
+    img = QImage(width, height, QImage.Format_RGB32)
+    img.fill(QColor("#1c2433"))
     p = QPainter(img)
-    pics = _portraits()
-    for team, rects in ((ALLY, layout.allies), (ENEMY, layout.enemies)):
-        for slug, (x, y, w, h) in zip(team, rects):
-            p.drawImage(QRect(round(x * 1920), round(y * 1080), round(w * 1920), round(h * 1080)), pics[slug])
+    pics = _pics()
+    for team, rects in ((ally, LAYOUT.allies), (enemy, LAYOUT.enemies)):
+        for slug, r in zip(team, rects):
+            p.drawImage(scoreboard.to_pixels(img, r), pics[slug])
+    if me is not None:
+        p.fillRect(scoreboard.to_pixels(img, LAYOUT.me_probe, me * LAYOUT.row_pitch), QColor("#e8c840"))
     p.end()
     return img
 
 
-def test_reads_both_teams_from_a_scoreboard_image(tmp_path):
-    layout = _layout()
-    layout.save(tmp_path / "l.json")
-    layout = scoreboard.Layout.load(tmp_path / "l.json")
-    r = scoreboard.read(_scene(layout), layout, scoreboard.Matcher(_portraits()))
-    assert r.me == "storm"
-    assert r.allies == ALLY[1:]
+def test_bundled_layout_is_sane():
+    assert len(LAYOUT.allies) == len(LAYOUT.enemies) == 6
+    assert LAYOUT.hidden and LAYOUT.me_probe and LAYOUT.row_pitch > 0
+    assert LAYOUT.allies[0][0] < 0 < LAYOUT.enemies[0][0]  # left / right of center
+
+
+def test_learns_once_then_reads_at_any_resolution(tmp_path):
+    m = scoreboard.Matcher([], LAYOUT.hidden)
+    first = scoreboard.read(_scene(1728, 1080), LAYOUT, m)
+    assert first.found == 0 and first.unknown == 12
+    for slot, slug in zip(first.slots, ALLY + ENEMY):
+        assert m.learn(slug, slot.sig)
+    assert not m.learn("storm", first.slots[0].sig)  # same look: nothing new
+    m.save(tmp_path / "refs.json")
+    m2 = scoreboard.Matcher(scoreboard.Matcher.load_refs(tmp_path / "refs.json"), LAYOUT.hidden)
+    r = scoreboard.read(_scene(1920, 1080), LAYOUT, m2)
+    assert r.me == "hela"
+    assert r.allies == ["storm", "magik", "thor", "mantis", "luna-snow"]
     assert r.enemies == ENEMY
 
 
 def test_empty_slots_are_skipped():
-    layout = _layout()
-    img = QImage(1920, 1080, QImage.Format_RGB32)
+    img = QImage(1728, 1080, QImage.Format_RGB32)
     img.fill(QColor("#101318"))
-    r = scoreboard.read(img, layout, scoreboard.Matcher(_portraits()))
-    assert r.found == 0
+    r = scoreboard.read(img, LAYOUT, scoreboard.Matcher([], LAYOUT.hidden))
+    assert r.found == 0 and r.me is None
 
 
 def test_tab_watcher_fires_only_when_held_in_game():
@@ -63,7 +73,7 @@ def test_tab_watcher_fires_only_when_held_in_game():
     w.feed(True, 0.4)
     assert len(shots) == 1
     w.feed(True, 1.0)
-    assert len(shots) == 1  # no repeat before REPEAT_MS
+    assert len(shots) == 1
     w.feed(True, 2.5)
     assert len(shots) == 2
     w.feed(False, 2.6)

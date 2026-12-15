@@ -51,6 +51,13 @@ and picks that entered the top 3 after a swap get a **NEW** badge.
 **Match history** is stored locally in `history.jsonl` in the data folder. After 3+ games on a hero,
 your own win rate on it nudges its score up or down (up to ±1), shown as `you: 5W 2L`.
 
+**Tab scoreboard (opt-in, off by default)**: in ⚙ → Tab scoreboard you can let the app fill both teams
+every time you hold Tab in a match. It only takes a normal screenshot of your monitor while Tab is held
+in Marvel Rivals and compares the 12 portraits with ones you taught it (pick the hero once per portrait/skin
+in that same page). It never reads the game's memory, files or network. Enemy heroes shown as "?" are
+left empty. NetEase hasn't said whether automatic screen reading is allowed: turning it on is your call.
+Use Borderless or Windowed mode.
+
 ## How picks are scored
 
 Each hero you can still pick gets:

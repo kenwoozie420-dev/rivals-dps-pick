@@ -1034,24 +1034,50 @@ class Window(QMainWindow):
             self.settings.save()
         (self.tab_watcher.start if on else self.tab_watcher.stop)()
 
+    last_reading = None
+    last_capture = None
+
     def scoreboard_layout(self) -> scoreboard.Layout | None:
         return (scoreboard.Layout.load(self.dir / "scoreboard_layout.json")
                 or scoreboard.Layout.load(data_store.PACKAGE_DATA / "scoreboard_layout.json"))
+
+    @property
+    def matcher(self) -> scoreboard.Matcher:
+        if self._matcher is None:
+            layout = self.scoreboard_layout()
+            self._matcher = scoreboard.Matcher(scoreboard.Matcher.load_refs(self.dir / "scoreboard_refs.json"),
+                                               layout.hidden if layout else None)
+        return self._matcher
 
     def on_scoreboard(self, img: QImage):
         if self.settings.data.get("tab_save"):
             scoreboard.save_capture(self.dir / "tab_captures", img)
         layout = self.scoreboard_layout()
-        if layout is None:
-            self.hint.setText("Tab reading isn't set up for the scoreboard yet. Update the app when it is.")
+        if layout is None or img.isNull():
             return
-        if self._matcher is None:
-            self._matcher = scoreboard.Matcher({s: p.toImage() for s, p in self.images.items()})
-        self.apply_reading(scoreboard.read(img, layout, self._matcher))
+        self.last_capture = img
+        self.last_reading = scoreboard.read(img, layout, self.matcher)
+        self.apply_reading(self.last_reading)
+
+    def teach(self, labels: list[str | None]) -> int:
+        """Learn the last Tab read's portraits: labels[i] is a hero slug, scoreboard.HIDDEN or None (skip).
+        Then read that screenshot again. Returns how many new looks were learned."""
+        r = getattr(self, "last_reading", None)
+        if r is None:
+            return 0
+        n = sum(self.matcher.learn(lab, slot.sig) for slot, lab in zip(r.slots, labels)
+                if lab and lab != scoreboard.HIDDEN)
+        self.matcher.save(self.dir / "scoreboard_refs.json")
+        self.on_scoreboard(self.last_capture)
+        return n
 
     def apply_reading(self, r: "scoreboard.Reading"):
-        if r.found < 4:
-            self.hint.setText("Couldn't read the Tab scoreboard. Try holding Tab a bit longer.")
+        if r.found == 0:
+            if r.unknown:
+                self.hint.setText(f"Tab: {r.unknown} portraits not learned yet. Teach them once in "
+                                  "⚙ → Tab scoreboard.")
+            else:
+                self.hint.setText("Couldn't read the Tab scoreboard. Try holding Tab a bit longer.")
             return
         bans = set(self.picks["ban"])
         for key, new in (("ally", r.allies[:STEP["ally"][2]]), ("enemy", r.enemies[:STEP["enemy"][2]])):
@@ -1074,7 +1100,12 @@ class Window(QMainWindow):
             self.played = r.me
         self.selected = None
         self.step = "enemy"
-        self.hint.setText(f"Read from Tab: {len(r.allies) + bool(r.me)} + {len(r.enemies)} heroes")
+        msg = f"Read from Tab: {len(r.allies) + bool(r.me)} + {len(r.enemies)} heroes"
+        if r.hidden:
+            msg += f"  ·  {r.hidden} enemy not shown yet"
+        if r.unknown:
+            msg += f"  ·  {r.unknown} to teach in ⚙ → Tab scoreboard"
+        self.hint.setText(msg)
         self.redraw()
 
     def show_stats(self):

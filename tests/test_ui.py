@@ -313,13 +313,30 @@ def test_apply_tab_reading_notes_swaps(window):
     from rivals_pick.scoreboard import Reading
     w = window
     w.apply_reading(Reading("storm", ["hela", "thor", "mantis", "luna-snow", "magik"],
-                            ["spider-man", "psylocke", "venom", "groot", "rocket-raccoon", "invisible-woman"]))
+                            ["spider-man", "psylocke", "venom", "groot", "rocket-raccoon", "invisible-woman"], []))
     assert w.picks["enemy"][0] == "spider-man" and len(w.picks["ally"]) == 5 and w.played == "storm"
     w.apply_reading(Reading("storm", ["hela", "thor", "mantis", "luna-snow", "magik"],
-                            ["iron-man", "psylocke", "venom", "groot", "rocket-raccoon", "invisible-woman"]))
+                            ["iron-man", "psylocke", "venom", "groot", "rocket-raccoon", "invisible-woman"], []))
     assert w.changes[-1][1] == "Enemy: Spider-Man → Iron Man"
-    w.apply_reading(Reading(None, [], ["hela"]))
+    w.apply_reading(Reading(None, [], [], []))
     assert "Couldn't read" in w.hint.text()
+
+
+def test_teach_from_tab_then_read(window):
+    from tests.test_scoreboard import ALLY, ENEMY, _scene
+    w = window
+    img = _scene(1728, 1080)
+    w.on_scoreboard(img)
+    assert w.last_reading.unknown == 12 and "not learned" in w.hint.text()
+    w.open_settings("Tab scoreboard")
+    p = w.settings_panel
+    assert len(p.teach_combos) == 12
+    for box, slug in zip(p.teach_combos, ALLY + ENEMY):
+        box.setCurrentIndex(box.findData(slug))
+    p._teach()
+    assert "Learned 12" in p.tab_status.text()
+    assert w.played == "hela" and w.picks["enemy"] == ENEMY
+    assert (w.dir / "scoreboard_refs.json").exists()
 
 
 def test_tab_setting_toggles_watcher(window):
@@ -327,6 +344,6 @@ def test_tab_setting_toggles_watcher(window):
     w.open_settings("Tab scoreboard")
     w.settings_panel.tab_check.setChecked(True)
     assert w.settings.data["tab_read"] is True
-    assert "Not set up" in w.settings_panel.tab_status.text()
+    assert "Ready" in w.settings_panel.tab_status.text()
     w.settings_panel.tab_check.setChecked(False)
     assert w.settings.data["tab_read"] is False

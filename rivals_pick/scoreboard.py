@@ -28,32 +28,44 @@ POLL_MS = 50
 HOLD_MS = 350          # wait this long after Tab goes down so the scoreboard has appeared
 REPEAT_MS = 2000       # while Tab stays held, read again this often
 GAME_TITLES = ("marvel rivals", "marvel-win64")
-SIG = 12               # portraits are compared at SIG x SIG pixels
-MAX_DIST = 60.0        # mean per-channel difference above which a slot counts as "not sure"
+SIG = 12               # portraits are compared at SIG x SIG pixels (12x12 RGB)
+MAX_DIST = 6.0         # mean per-channel difference above which a slot counts as "not sure"
+SAME_DIST = 2.0        # closer than this to a known look: nothing new to learn
+HIDDEN_DIST = 18.0     # this close to the "?" silhouette: enemy hero not shown yet
 MIN_DETAIL = 15.0      # a slot this flat (std dev of its pixels) is empty, not a portrait
 
 
 @dataclass
 class Layout:
-    """Where the 12 portraits are, as fractions of the screen (so it works at any resolution)."""
-    allies: list[tuple[float, float, float, float]]   # x, y, w, h for each of your 6 slots
+    """Where the scoreboard's portraits are.
+
+    Positions are in screen-height units, x measured from the screen's center: the scoreboard scales
+    with the screen height and stays centered, so one layout fits 16:9, 16:10 and so on.
+    Each rect is (x, y, w, h) of one portrait, trimmed to its lower-right part so the level number
+    and "ACE" badge drawn over the top-left corner don't change how it looks.
+    """
+    allies: list[tuple[float, float, float, float]]
     enemies: list[tuple[float, float, float, float]]
-    me: int | None = None  # which of the 6 ally slots is you, when the scoreboard always puts you there
+    me_probe: tuple[float, float, float, float] | None = None  # in row 1; the yellow badge marks your row
+    row_pitch: float = 0.0
+    hidden: list[int] | None = None  # signature of a "?" slot (enemy hero not shown yet)
 
     @classmethod
     def load(cls, path: Path) -> "Layout | None":
         try:
             d = json.loads(path.read_text(encoding="utf-8"))
-            return cls([tuple(r) for r in d["allies"]], [tuple(r) for r in d["enemies"]], d.get("me"))
+            return cls([tuple(r) for r in d["allies"]], [tuple(r) for r in d["enemies"]],
+                       tuple(d["me_probe"]) if d.get("me_probe") else None, d.get("row_pitch", 0.0),
+                       d.get("hidden"))
         except (OSError, ValueError, KeyError, TypeError):
             return None
 
     def save(self, path: Path):
-        path.write_text(json.dumps({"allies": self.allies, "enemies": self.enemies, "me": self.me}, indent=1),
-                        encoding="utf-8")
+        path.write_text(json.dumps({"allies": self.allies, "enemies": self.enemies, "me_probe": self.me_probe,
+                                    "row_pitch": self.row_pitch, "hidden": self.hidden}), encoding="utf-8")
 
 
-def _signature(img: QImage) -> list[int]:
+def signature(img: QImage) -> list[int]:
     small = img.convertToFormat(QImage.Format_RGB888).scaled(SIG, SIG, Qt.IgnoreAspectRatio,
                                                              Qt.SmoothTransformation)
     out = []
@@ -64,60 +76,131 @@ def _signature(img: QImage) -> list[int]:
     return out
 
 
+def distance(a: list[int], b: list[int]) -> float:
+    return sum(abs(x - y) for x, y in zip(a, b)) / len(a)
+
+
+HIDDEN = "?"
+
+
 class Matcher:
-    """Nearest bundled portrait for a cropped scoreboard slot."""
+    """Matches a portrait against the ones you taught it (Settings → Tab scoreboard).
 
-    def __init__(self, portraits: dict[str, QImage]):
-        self.refs = {slug: _signature(img) for slug, img in portraits.items() if not img.isNull()}
+    The scoreboard's portraits are different art from the app's icons, and skins change them, so the
+    app learns them from your own Tab screenshots: one confirmation per hero (and per skin) is enough.
+    """
 
-    def match(self, crop: QImage, exclude: set[str] = frozenset()) -> tuple[str | None, float]:
-        sig = _signature(crop)
+    def __init__(self, refs: list[tuple[str, list[int]]], hidden: list[int] | None = None):
+        self.refs = list(refs)
+        self.hidden = hidden
+
+    def match(self, sig: list[int], exclude: set[str] = frozenset()) -> tuple[str | None, float]:
+        """(slug, distance); slug is HIDDEN for a "?" slot and None when unsure."""
         mean = sum(sig) / len(sig)
         if (sum((v - mean) ** 2 for v in sig) / len(sig)) ** 0.5 < MIN_DETAIL:
             return None, float("inf")
+        if self.hidden and distance(sig, self.hidden) <= HIDDEN_DIST:
+            return HIDDEN, 0.0
         best, best_d = None, float("inf")
-        for slug, ref in self.refs.items():
+        for slug, ref in self.refs:
             if slug in exclude:
                 continue
-            d = sum(abs(a - b) for a, b in zip(sig, ref)) / len(sig)
+            d = distance(sig, ref)
             if d < best_d:
                 best, best_d = slug, d
         return (best if best_d <= MAX_DIST else None), best_d
 
+    def learn(self, slug: str, sig: list[int]) -> bool:
+        """Remember this look of a hero. Returns False when an almost identical one is already known."""
+        if any(s == slug and distance(sig, r) <= SAME_DIST for s, r in self.refs):
+            return False
+        self.refs.append((slug, sig))
+        return True
+
+    def save(self, path: Path):
+        path.write_text(json.dumps({"refs": [{"slug": s, "sig": r} for s, r in self.refs]}), encoding="utf-8")
+
+    @staticmethod
+    def load_refs(path: Path) -> list[tuple[str, list[int]]]:
+        try:
+            return [(r["slug"], r["sig"]) for r in json.loads(path.read_text(encoding="utf-8"))["refs"]]
+        except (OSError, ValueError, KeyError, TypeError):
+            return []
+
+
+def to_pixels(img: QImage, rect: tuple[float, float, float, float], dy: float = 0.0) -> QRect:
+    x, y, w, h = rect
+    H = img.height()
+    cx = img.width() / 2
+    return QRect(round(cx + x * H), round((y + dy) * H), max(1, round(w * H)), max(1, round(h * H)))
+
 
 def crop(img: QImage, rect: tuple[float, float, float, float]) -> QImage:
-    x, y, w, h = rect
-    W, H = img.width(), img.height()
-    return img.copy(QRect(round(x * W), round(y * H), max(1, round(w * W)), max(1, round(h * H))))
+    return img.copy(to_pixels(img, rect))
+
+
+def _yellow_share(img: QImage, r: QRect) -> float:
+    small = img.copy(r).convertToFormat(QImage.Format_RGB888).scaled(16, 10)
+    n = hits = 0
+    for y in range(small.height()):
+        for x in range(small.width()):
+            c = small.pixelColor(x, y)
+            n += 1
+            hits += c.red() > 170 and c.green() > 150 and c.blue() < 110
+    return hits / max(n, 1)
+
+
+@dataclass
+class Slot:
+    side: str            # "ally" or "enemy"
+    index: int           # row 0-5
+    image: QImage        # the cropped portrait, for teaching
+    sig: list[int]
+    slug: str | None     # hero, HIDDEN, or None when unsure
 
 
 @dataclass
 class Reading:
-    me: str | None          # your hero, when the layout knows your slot
-    allies: list[str]       # your teammates (without you when known)
-    enemies: list[str]
+    me: str | None          # your hero (the row with the yellow badge)
+    allies: list[str]       # your teammates, without you
+    enemies: list[str]      # enemy heroes that are shown (never guesses the "?" ones)
+    slots: list[Slot]
 
     @property
     def found(self) -> int:
         return len(self.allies) + len(self.enemies) + (1 if self.me else 0)
 
+    @property
+    def unknown(self) -> int:
+        return sum(1 for s in self.slots if s.slug is None)
+
+    @property
+    def hidden(self) -> int:
+        return sum(1 for s in self.slots if s.slug == HIDDEN)
+
 
 def read(img: QImage, layout: Layout, matcher: Matcher) -> Reading:
-    """Heroes found on both teams, in slot order. Slots the matcher isn't sure about are skipped."""
-    teams = []
+    me_row = None
+    if layout.me_probe:
+        shares = [_yellow_share(img, to_pixels(img, layout.me_probe, i * layout.row_pitch)) for i in range(6)]
+        best = max(range(6), key=lambda i: shares[i])
+        me_row = best if shares[best] > 0.25 else None
+    slots: list[Slot] = []
     me = None
+    teams = {"ally": [], "enemy": []}
     for side, rects in (("ally", layout.allies), ("enemy", layout.enemies)):
-        team: list[str] = []
         for i, r in enumerate(rects):
-            slug, _ = matcher.match(crop(img, r), exclude=set(team))
-            if not slug:
+            part = crop(img, r)
+            sig = signature(part)
+            slug, _ = matcher.match(sig, exclude=set(teams[side]))
+            slots.append(Slot(side, i, part, sig, slug))
+            if slug in (None, HIDDEN):
                 continue
-            if side == "ally" and i == layout.me:
+            if side == "ally" and i == me_row:
                 me = slug
             else:
-                team.append(slug)
-        teams.append(team)
-    return Reading(me, teams[0], teams[1])
+                teams[side].append(slug)
+    return Reading(me, teams["ally"], teams["enemy"], slots)
 
 
 def grab_screen() -> QImage:
