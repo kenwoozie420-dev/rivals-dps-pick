@@ -35,7 +35,7 @@ SIG = 12               # portraits are compared at SIG x SIG pixels (12x12 RGB)
 MAX_DIST = 0.32        # above this a slot counts as "not sure"
 SAME_DIST = 0.06       # closer than this to a known look: nothing new to learn
 HIDDEN_DIST = 0.5      # this close to the "?" silhouette: enemy hero not shown yet (real portraits: 0.79+)
-MIN_DETAIL = 6.0       # a slot this flat is empty, not a portrait
+MIN_DETAIL = 30.0      # flatter than this: no portrait (portraits measure 45+, "?" ~20, empty rows lower)
 ICON_CROP = (0.2, 0.0, 0.75)  # x, y, size of the scoreboard's view inside the app's own portrait icons
 
 
@@ -111,6 +111,7 @@ def distance(a: list[float], b: list[float]) -> float:
 
 
 HIDDEN = "?"
+EMPTY = "-"   # no player in that row (Practice, fewer players)
 
 
 class Matcher:
@@ -126,8 +127,6 @@ class Matcher:
 
     def match(self, sig: list[float], exclude: set[str] = frozenset()) -> tuple[str | None, float]:
         """(slug, distance); slug is HIDDEN for a "?" slot and None when unsure."""
-        if self.hidden and distance(sig, self.hidden) <= HIDDEN_DIST:
-            return HIDDEN, 0.0
         best, best_d = None, float("inf")
         for slug, ref in self.refs:
             if slug in exclude:
@@ -302,7 +301,7 @@ class Reading:
     @property
     def found(self) -> int:
         if self.slots:
-            return sum(1 for s in self.slots if s.slug not in (None, HIDDEN))
+            return sum(1 for s in self.slots if s.slug not in (None, HIDDEN, EMPTY))
         return len(self.allies) + len(self.enemies) + (1 if self.me else 0)
 
     @property
@@ -327,9 +326,15 @@ def read(img: QImage, layout: Layout, matcher: Matcher) -> Reading:
         for i, r in enumerate(rects):
             part = crop(img, r)
             sig = signature(part)
-            slug = matcher.match(sig, exclude=set(teams[side]))[0] if detail(part) >= MIN_DETAIL else None
+            flat = detail(part) < MIN_DETAIL
+            if side == "enemy" and flat and matcher.hidden and distance(sig, matcher.hidden) <= HIDDEN_DIST:
+                slug = HIDDEN  # only enemies are ever hidden, and the "?" is a flat silhouette
+            elif flat:
+                slug = EMPTY
+            else:
+                slug = matcher.match(sig, exclude=set(teams[side]))[0]
             slots.append(Slot(side, i, part, sig, slug))
-            if slug in (None, HIDDEN):
+            if slug in (None, HIDDEN, EMPTY):
                 continue
             if side == "ally" and i == me_row:
                 me = slug

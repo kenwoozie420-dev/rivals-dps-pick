@@ -1097,7 +1097,7 @@ class Window(QMainWindow):
         if r is None:
             return 0
         n = sum(self.matcher.learn(lab, slot.sig) for slot, lab in zip(r.slots, labels)
-                if lab and lab != scoreboard.HIDDEN)
+                if lab and lab not in (scoreboard.HIDDEN, scoreboard.EMPTY))
         self.matcher.save(self.dir / "scoreboard_refs.json")
         self.on_scoreboard(self.last_capture)
         return n
@@ -1122,7 +1122,7 @@ class Window(QMainWindow):
             for slot in r.slots:
                 rows = self.tab_rows[slot.side]
                 old = rows[slot.index]
-                if slot.slug == scoreboard.HIDDEN:
+                if slot.slug in (scoreboard.HIDDEN, scoreboard.EMPTY):
                     rows[slot.index] = None
                 elif slot.slug and slot.slug not in bans:
                     rows[slot.index] = slot.slug

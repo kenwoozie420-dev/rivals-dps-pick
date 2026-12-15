@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxL
                                QStackedWidget, QVBoxLayout, QWidget)
 
 from . import __version__, hotkey, profile, updater
-from .scoreboard import HIDDEN
+from .scoreboard import EMPTY, HIDDEN
 
 PAGES = ["Display", "Show/hide key", "Tab scoreboard", "Profile", "Hero pool", "My stats", "Meta data", "Updates", "About"]
 
@@ -282,8 +282,11 @@ class SettingsPanel(QFrame):
             box = QComboBox()
             box.addItem("— not sure —", None)
             box.addItem("Hidden (?)", HIDDEN)
+            box.addItem("Empty row", EMPTY)
             for h in heroes:
                 box.addItem(h["name"], h["slug"])
+            if slot.slug == EMPTY:
+                pic.setEnabled(False)
             guess = slot.slug or self.w.matcher.guess(slot.sig)
             box.setCurrentIndex(max(0, box.findData(guess)) if guess else 0)
             if guess and not slot.slug:
