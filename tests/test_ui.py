@@ -27,9 +27,10 @@ def test_flow_ban_team_enemy(window):
     for s in ["dracula", "emma-frost", "invisible-woman", "rocket-raccoon", "psylocke"]:
         w.toggle(s)
     assert w.step == "enemy"  # auto-advances when your team is full
-    w.toggle("hela")  # picking a banned hero for a team un-bans it
-    assert "hela" not in w.picks["ban"] and "hela" in w.picks["enemy"]
-    w.toggle("hela")
+    w.toggle("hela")  # banned heroes can't be picked by either team
+    assert "hela" in w.picks["ban"] and "hela" not in w.picks["enemy"]
+    w.toggle("magik")
+    w.toggle("magik")
     assert w.picks["enemy"] == []
     w.new_match()
     assert w.step == "ban" and all(not v for v in w.picks.values())
@@ -160,3 +161,20 @@ def test_escape_and_compact(window):
     assert not w.isVisible()
     w.compact.setChecked(True)
     assert w.scroll.isHidden() and w.settings.data["compact"] is True
+
+
+def test_banned_hero_blocked_from_typing_and_swaps(window):
+    from PySide6.QtCore import Qt
+    w = window
+    w.toggle("cloak-dagger")  # ban step
+    w.set_step("ally")
+    w.search.setText("cnd")
+    w.handle_key(Qt.Key_Return, Qt.NoModifier)
+    assert w.picks["ally"] == [] and w.picks["ban"] == ["cloak-dagger"]
+    w.toggle("mantis")
+    w.select_slot("ally", 0)
+    w.toggle("cloak-dagger")  # swap into a banned hero: refused
+    assert w.picks["ally"] == ["mantis"] and "cloak-dagger" in w.picks["ban"]
+    w.remove("ban", "cloak-dagger")  # unban from the Bans row
+    w.toggle("cloak-dagger")
+    assert "cloak-dagger" in w.picks["ally"]

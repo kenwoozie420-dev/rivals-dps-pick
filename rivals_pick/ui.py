@@ -527,7 +527,7 @@ class Window(QMainWindow):
             w = self.match_row.takeAt(0).widget()
             if w:
                 w.deleteLater()
-        found = engine.match_heroes(self.heroes, self.search.text())[:6]
+        found = self._typed_matches()[:6]
         self.match_box.setVisible(bool(found))
         for i, h in enumerate(found):
             b = QToolButton()
@@ -540,6 +540,12 @@ class Window(QMainWindow):
             b.setCursor(Qt.PointingHandCursor)
             b.clicked.connect(lambda _=False, s=h["slug"]: self._pick_typed(s))
             self.match_row.addWidget(b)
+
+    def _typed_matches(self) -> list[dict]:
+        """Typed matches for the row being filled; banned heroes are left out for the teams."""
+        target = self.selected[0] if self.selected else self.step
+        banned = set(self.picks["ban"]) if target != "ban" else set()
+        return [h for h in engine.match_heroes(self.heroes, self.search.text()) if h["slug"] not in banned]
 
     def _pick_typed(self, slug: str):
         self.search.clear()
@@ -575,7 +581,7 @@ class Window(QMainWindow):
             self.search.setFocus()
             return True
         if key in (Qt.Key_Return, Qt.Key_Enter):
-            found = engine.match_heroes(self.heroes, self.search.text())
+            found = self._typed_matches()
             if found:
                 self._pick_typed(found[0]["slug"])
             return True
@@ -620,7 +626,18 @@ class Window(QMainWindow):
                 return key
         return None
 
+    def _blocked_by_ban(self, slug: str, target: str) -> bool:
+        """Banned heroes can't go on either team; unban them from the Bans row first."""
+        if target != "ban" and slug in self.picks["ban"]:
+            self.hint.setText(f"<span style='color:#ff4d5e;font-weight:600'>{self.by_slug[slug]['name']} is banned"
+                              "</span> and can't be picked. Right-click it in Bans to unban.")
+            return True
+        return False
+
     def toggle(self, slug: str):
+        target = self.selected[0] if self.selected else self.step
+        if self._blocked_by_ban(slug, target):
+            return
         if self.selected:
             self.swap(slug)
             return
